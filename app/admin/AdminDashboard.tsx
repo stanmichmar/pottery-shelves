@@ -1,13 +1,13 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { mateOf } from '@/lib/utils'
 import type { Shelf, Assignment } from '@/lib/supabase'
 import UnitsView from './UnitsView'
 import SettingsView from './SettingsView'
 
-type SortKey = 'unit' | 'slot_id' | 'shelf_status' | 'member_name' | 'member_status' | 'member_type' | 'email' | 'since'
+type SortKey = 'unit' | 'slot_id' | 'shelf_status' | 'size' | 'member_name' | 'member_status' | 'member_type' | 'email' | 'since'
 type SortDir = 'asc' | 'desc'
 type Tab = 'table' | 'units' | 'settings'
 type FilterKey = 'all' | 'free' | 'taken' | 'active' | 'lapsed' | 'inactive' | 'volunteer' | 'comped'
@@ -180,6 +180,14 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
     }
     return result
   }, [filteredRows, shelfMap, currentMap])
+
+  const sortedDisplayRows = useMemo(() => {
+    if (sort.key !== 'size') return displayRows
+    return [...displayRows].sort((a, b) => {
+      const cmp = a.size.localeCompare(b.size) // 'Full' < 'Half' alphabetically
+      return sort.dir === 'asc' ? cmp : -cmp
+    })
+  }, [displayRows, sort])
 
   function toggleSort(key: SortKey) {
     setSort(prev => prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' })
@@ -437,35 +445,35 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
                         { key: 'unit',          label: 'Unit' },
                         { key: 'slot_id',       label: 'Shelf' },
                         { key: 'shelf_status',  label: 'Status' },
-                        { key: null,            label: 'Size' },
+                        { key: 'size',          label: 'Size' },
                         { key: 'member_name',   label: 'Member' },
                         { key: 'member_status', label: 'Membership' },
                         { key: 'member_type',   label: 'Type' },
                         { key: 'email',         label: 'Email' },
                         { key: 'since',         label: 'Since' },
-                      ] as { key: SortKey | null; label: string }[]).map(col => (
+                      ] as { key: SortKey; label: string }[]).map(col => (
                         <th
-                          key={col.label}
-                          onClick={col.key ? () => toggleSort(col.key!) : undefined}
-                          className={`text-left px-4 py-3 text-[11px] font-semibold text-zinc-500 uppercase tracking-wider select-none whitespace-nowrap ${col.key ? 'cursor-pointer hover:text-zinc-200 transition-colors' : ''}`}
+                          key={col.key}
+                          onClick={() => toggleSort(col.key)}
+                          className="text-left px-4 py-3 text-[11px] font-semibold text-zinc-500 uppercase tracking-wider cursor-pointer select-none hover:text-zinc-200 transition-colors whitespace-nowrap"
                         >
                           <span className="flex items-center gap-1.5">
                             {col.label}
-                            {col.key && <SortIcon active={sort.key === col.key} dir={sort.dir} />}
+                            <SortIcon active={sort.key === col.key} dir={sort.dir} />
                           </span>
                         </th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {displayRows.length === 0 && (
+                    {sortedDisplayRows.length === 0 && (
                       <tr>
                         <td colSpan={9} className="px-4 py-10 text-center text-zinc-600 text-sm">
                           No results match your search or filter.
                         </td>
                       </tr>
                     )}
-                    {displayRows.map(({ key, shelf, shelfDisplay, assignment, size }, i) => (
+                    {sortedDisplayRows.map(({ key, shelf, shelfDisplay, assignment, size }, i) => (
                       <tr
                         key={key}
                         className={`border-b border-zinc-800/50 hover:bg-zinc-800/30 transition-colors last:border-0 ${i % 2 === 0 ? '' : 'bg-zinc-900/30'}`}
@@ -478,7 +486,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
                         <td className="px-4 py-3">
                           <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
                             size === 'Full'
-                              ? 'bg-violet-500/10 text-violet-400'
+                              ? 'bg-yellow-500/10 text-yellow-400'
                               : 'bg-zinc-700/60 text-zinc-400'
                           }`}>{size}</span>
                         </td>
@@ -523,9 +531,9 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
                   </tbody>
                 </table>
               </div>
-              {displayRows.length > 0 && (
+              {sortedDisplayRows.length > 0 && (
                 <div className="px-4 py-2 border-t border-zinc-800 text-[11px] text-zinc-600">
-                  Showing {displayRows.length} of {rows.length} shelves
+                  Showing {sortedDisplayRows.length} of {rows.length} shelves
                 </div>
               )}
             </div>
@@ -597,8 +605,6 @@ function MemberTypeSelect({ assignmentId, memberType, onChange }: {
   onChange: (id: string, type: string) => Promise<void>
 }) {
   const [localType, setLocalType] = useState<string>(memberType ?? 'standard')
-
-  useEffect(() => { setLocalType(memberType ?? 'standard') }, [memberType])
 
   const styles: Record<string, string> = {
     standard:  'bg-zinc-800 text-zinc-400 border-zinc-700 hover:border-zinc-500',
