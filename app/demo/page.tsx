@@ -11,29 +11,29 @@ import type { Shelf, Assignment } from '@/lib/supabase'
 
 const INITIAL_SHELVES: Shelf[] = [
   // Unit A — Member Shelving, 5 rows
-  { slot_id: 'A.5.L', unit: 'A', type: 'half', unit_type: 'member', label: null, created_at: '' },
-  { slot_id: 'A.5.R', unit: 'A', type: 'half', unit_type: 'member', label: null, created_at: '' },
-  { slot_id: 'A.4.L', unit: 'A', type: 'half', unit_type: 'member', label: null, created_at: '' },
-  { slot_id: 'A.4.R', unit: 'A', type: 'half', unit_type: 'member', label: null, created_at: '' },
-  { slot_id: 'A.3.F', unit: 'A', type: 'full', unit_type: 'member', label: null, created_at: '' },
-  { slot_id: 'A.2.L', unit: 'A', type: 'half', unit_type: 'member', label: null, created_at: '' },
-  { slot_id: 'A.2.R', unit: 'A', type: 'half', unit_type: 'member', label: null, created_at: '' },
-  { slot_id: 'A.1.L', unit: 'A', type: 'half', unit_type: 'member', label: null, created_at: '' },
-  { slot_id: 'A.1.R', unit: 'A', type: 'half', unit_type: 'member', label: null, created_at: '' },
+  { slot_id: 'A.5.L', unit: 'A', type: 'half', unit_type: 'member', label: null, on_hold: false, created_at: '' },
+  { slot_id: 'A.5.R', unit: 'A', type: 'half', unit_type: 'member', label: null, on_hold: false, created_at: '' },
+  { slot_id: 'A.4.L', unit: 'A', type: 'half', unit_type: 'member', label: null, on_hold: false, created_at: '' },
+  { slot_id: 'A.4.R', unit: 'A', type: 'half', unit_type: 'member', label: null, on_hold: false, created_at: '' },
+  { slot_id: 'A.3.F', unit: 'A', type: 'full', unit_type: 'member', label: null, on_hold: false, created_at: '' },
+  { slot_id: 'A.2.L', unit: 'A', type: 'half', unit_type: 'member', label: null, on_hold: false, created_at: '' },
+  { slot_id: 'A.2.R', unit: 'A', type: 'half', unit_type: 'member', label: null, on_hold: false, created_at: '' },
+  { slot_id: 'A.1.L', unit: 'A', type: 'half', unit_type: 'member', label: null, on_hold: false, created_at: '' },
+  { slot_id: 'A.1.R', unit: 'A', type: 'half', unit_type: 'member', label: null, on_hold: false, created_at: '' },
   // Unit B — Member Shelving, 5 rows
-  { slot_id: 'B.5.L', unit: 'B', type: 'half', unit_type: 'member', label: null, created_at: '' },
-  { slot_id: 'B.5.R', unit: 'B', type: 'half', unit_type: 'member', label: null, created_at: '' },
-  { slot_id: 'B.4.F', unit: 'B', type: 'full', unit_type: 'member', label: null, created_at: '' },
-  { slot_id: 'B.3.L', unit: 'B', type: 'half', unit_type: 'member', label: null, created_at: '' },
-  { slot_id: 'B.3.R', unit: 'B', type: 'half', unit_type: 'member', label: null, created_at: '' },
-  { slot_id: 'B.2.L', unit: 'B', type: 'half', unit_type: 'member', label: null, created_at: '' },
-  { slot_id: 'B.2.R', unit: 'B', type: 'half', unit_type: 'member', label: null, created_at: '' },
-  { slot_id: 'B.1.L', unit: 'B', type: 'half', unit_type: 'member', label: null, created_at: '' },
-  { slot_id: 'B.1.R', unit: 'B', type: 'half', unit_type: 'member', label: null, created_at: '' },
+  { slot_id: 'B.5.L', unit: 'B', type: 'half', unit_type: 'member', label: null, on_hold: false, created_at: '' },
+  { slot_id: 'B.5.R', unit: 'B', type: 'half', unit_type: 'member', label: null, on_hold: false, created_at: '' },
+  { slot_id: 'B.4.F', unit: 'B', type: 'full', unit_type: 'member', label: null, on_hold: false, created_at: '' },
+  { slot_id: 'B.3.L', unit: 'B', type: 'half', unit_type: 'member', label: null, on_hold: false, created_at: '' },
+  { slot_id: 'B.3.R', unit: 'B', type: 'half', unit_type: 'member', label: null, on_hold: false, created_at: '' },
+  { slot_id: 'B.2.L', unit: 'B', type: 'half', unit_type: 'member', label: null, on_hold: false, created_at: '' },
+  { slot_id: 'B.2.R', unit: 'B', type: 'half', unit_type: 'member', label: null, on_hold: false, created_at: '' },
+  { slot_id: 'B.1.L', unit: 'B', type: 'half', unit_type: 'member', label: null, on_hold: false, created_at: '' },
+  { slot_id: 'B.1.R', unit: 'B', type: 'half', unit_type: 'member', label: null, on_hold: false, created_at: '' },
   // Unit C — Ops Shelving with labels
-  { slot_id: 'C.3.F', unit: 'C', type: 'full', unit_type: 'ops', label: 'Kiln Tools',     created_at: '' },
-  { slot_id: 'C.2.F', unit: 'C', type: 'full', unit_type: 'ops', label: 'Glaze Supplies', created_at: '' },
-  { slot_id: 'C.1.F', unit: 'C', type: 'full', unit_type: 'ops', label: 'Clay Storage',   created_at: '' },
+  { slot_id: 'C.3.F', unit: 'C', type: 'full', unit_type: 'ops', label: 'Kiln Tools',     on_hold: false, created_at: '' },
+  { slot_id: 'C.2.F', unit: 'C', type: 'full', unit_type: 'ops', label: 'Glaze Supplies', on_hold: false, created_at: '' },
+  { slot_id: 'C.1.F', unit: 'C', type: 'full', unit_type: 'ops', label: 'Clay Storage',   on_hold: false, created_at: '' },
 ]
 
 const INITIAL_ASSIGNMENTS: Assignment[] = [
@@ -431,10 +431,10 @@ export default function DemoPage() {
           for (const { row, type } of rows) {
             const ut = (unit_type === 'ops' ? 'ops' : 'member') as 'member' | 'ops'
             if (type === 'half') {
-              newShelves.push({ slot_id: `${u}.${row}.L`, unit: u, type: 'half', unit_type: ut, label: null, created_at: '' })
-              newShelves.push({ slot_id: `${u}.${row}.R`, unit: u, type: 'half', unit_type: ut, label: null, created_at: '' })
+              newShelves.push({ slot_id: `${u}.${row}.L`, unit: u, type: 'half', unit_type: ut, label: null, on_hold: false, created_at: '' })
+              newShelves.push({ slot_id: `${u}.${row}.R`, unit: u, type: 'half', unit_type: ut, label: null, on_hold: false, created_at: '' })
             } else {
-              newShelves.push({ slot_id: `${u}.${row}.F`, unit: u, type: 'full', unit_type: ut, label: null, created_at: '' })
+              newShelves.push({ slot_id: `${u}.${row}.F`, unit: u, type: 'full', unit_type: ut, label: null, on_hold: false, created_at: '' })
             }
           }
           setShelves(p => [...p, ...newShelves])
