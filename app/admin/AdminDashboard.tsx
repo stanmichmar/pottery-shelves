@@ -46,12 +46,31 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
   }
 
   async function handleMemberTypeChange(assignmentId: string, newType: string): Promise<void> {
-    setTypeOverrides(prev => ({ ...prev, [assignmentId]: newType }))
-    await fetch(`/api/admin/assignments/${assignmentId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ field: 'member_type', value: newType }),
+    const label = newType.charAt(0).toUpperCase() + newType.slice(1)
+    if (!window.confirm(`Change member type to "${label}"?`)) return
+
+    // If this is one half of a same-owner pair, update both assignments
+    const thisAssignment = assignments.find(a => a.id === assignmentId)
+    const mateSlotId = thisAssignment ? mateOf(thisAssignment.slot_id) : null
+    const mateAssignment = mateSlotId ? assignments.find(a => a.slot_id === mateSlotId) : null
+    const isSameOwner = mateAssignment != null && (
+      mateAssignment.member_email === thisAssignment?.member_email ||
+      mateAssignment.member_name.toLowerCase() === thisAssignment?.member_name.toLowerCase()
+    )
+    const idsToUpdate = [assignmentId, ...(isSameOwner ? [mateAssignment!.id] : [])]
+
+    setTypeOverrides(prev => {
+      const next = { ...prev }
+      for (const id of idsToUpdate) next[id] = newType
+      return next
     })
+    await Promise.all(idsToUpdate.map(id =>
+      fetch(`/api/admin/assignments/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ field: 'member_type', value: newType }),
+      })
+    ))
   }
 
   const currentMap = useMemo(() => {
@@ -86,18 +105,33 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
       }
     }
 
-    const activeEmails = new Set(assignments.filter(a => a.neon_membership_status === 'Active').map(a => a.member_email))
-    const lapsedEmails = new Set(assignments.filter(a => a.neon_membership_status === 'Lapsed').map(a => a.member_email))
+    // Count unique members — deduplicate by email OR name so a member with
+    // two half-shelves (two assignments) is only counted once.
+    function uniqueCount(subset: Assignment[]): number {
+      const seenEmails = new Set<string>()
+      const seenNames = new Set<string>()
+      let n = 0
+      for (const a of subset) {
+        const email = a.member_email?.toLowerCase() ?? ''
+        const name = a.member_name?.toLowerCase() ?? ''
+        if ((email && seenEmails.has(email)) || (name && seenNames.has(name))) continue
+        if (email) seenEmails.add(email)
+        if (name) seenNames.add(name)
+        n++
+      }
+      return n
+    }
 
-    // Merge typeOverrides so counters reflect in-session type changes
-    const volunteerMembers = assignments.filter(a =>
+    const activeMembers = uniqueCount(assignments.filter(a => a.neon_membership_status === 'Active'))
+    const lapsedMembers = uniqueCount(assignments.filter(a => a.neon_membership_status === 'Lapsed'))
+    const volunteerMembers = uniqueCount(assignments.filter(a =>
       (typeOverrides[a.id] ?? a.member_type ?? 'standard') === 'volunteer'
-    ).length
-    const compedMembers = assignments.filter(a =>
+    ))
+    const compedMembers = uniqueCount(assignments.filter(a =>
       (typeOverrides[a.id] ?? a.member_type ?? 'standard') === 'comped'
-    ).length
+    ))
 
-    return { halfTaken, fullTaken, halfFree, possibleFullFree, activeMembers: activeEmails.size, lapsedMembers: lapsedEmails.size, volunteerMembers, compedMembers }
+    return { halfTaken, fullTaken, halfFree, possibleFullFree, activeMembers, lapsedMembers, volunteerMembers, compedMembers }
   }, [memberShelves, assignments, currentMap, typeOverrides])
 
   const shelfMap = useMemo(() => {
