@@ -37,13 +37,13 @@ const INITIAL_SHELVES: Shelf[] = [
 ]
 
 const INITIAL_ASSIGNMENTS: Assignment[] = [
-  { id: '1', slot_id: 'A.5.L', member_name: 'Jane Potter', member_email: 'jane@asmbly.org',  phone_last4: '1234', neon_account_id: null, neon_membership_status: 'Active',   claimed_at: '2026-03-01T10:00:00Z', vacated_at: null, vacated_by: null },
-  { id: '2', slot_id: 'A.5.R', member_name: 'Sam Throw',   member_email: 'sam@asmbly.org',   phone_last4: '2345', neon_account_id: null, neon_membership_status: 'Active',   claimed_at: '2026-02-20T09:00:00Z', vacated_at: null, vacated_by: null },
-  { id: '3', slot_id: 'A.4.L', member_name: 'Mark Clay',   member_email: 'mark@asmbly.org',  phone_last4: '5678', neon_account_id: null, neon_membership_status: 'Lapsed',   claimed_at: '2026-02-14T09:00:00Z', vacated_at: null, vacated_by: null },
-  { id: '4', slot_id: 'A.4.R', member_name: 'Mark Clay',   member_email: 'mark@asmbly.org',  phone_last4: '5678', neon_account_id: null, neon_membership_status: 'Lapsed',   claimed_at: '2026-02-14T09:00:00Z', vacated_at: null, vacated_by: null },
-  { id: '5', slot_id: 'A.3.F', member_name: 'Rita Kiln',   member_email: 'rita@asmbly.org',  phone_last4: '9012', neon_account_id: null, neon_membership_status: 'Active',   claimed_at: '2026-01-20T14:00:00Z', vacated_at: null, vacated_by: null },
-  { id: '6', slot_id: 'B.5.L', member_name: 'Sue Wheel',   member_email: 'sue@asmbly.org',   phone_last4: '3456', neon_account_id: null, neon_membership_status: null,       claimed_at: '2026-03-10T11:00:00Z', vacated_at: null, vacated_by: null },
-  { id: '7', slot_id: 'B.4.F', member_name: 'Tom Glaze',   member_email: 'tom@asmbly.org',   phone_last4: '7890', neon_account_id: null, neon_membership_status: 'Inactive', claimed_at: '2026-02-28T16:00:00Z', vacated_at: null, vacated_by: null },
+  { id: '1', slot_id: 'A.5.L', member_name: 'Jane Potter', member_email: 'jane@asmbly.org',  phone_last4: '1234', neon_account_id: null, neon_membership_status: 'Active',   member_type: 'standard',  claimed_at: '2026-03-01T10:00:00Z', vacated_at: null, vacated_by: null },
+  { id: '2', slot_id: 'A.5.R', member_name: 'Sam Throw',   member_email: 'sam@asmbly.org',   phone_last4: '2345', neon_account_id: null, neon_membership_status: 'Active',   member_type: 'volunteer', claimed_at: '2026-02-20T09:00:00Z', vacated_at: null, vacated_by: null },
+  { id: '3', slot_id: 'A.4.L', member_name: 'Mark Clay',   member_email: 'mark@asmbly.org',  phone_last4: '5678', neon_account_id: null, neon_membership_status: 'Lapsed',   member_type: 'standard',  claimed_at: '2026-02-14T09:00:00Z', vacated_at: null, vacated_by: null },
+  { id: '4', slot_id: 'A.4.R', member_name: 'Mark Clay',   member_email: 'mark@asmbly.org',  phone_last4: '5678', neon_account_id: null, neon_membership_status: 'Lapsed',   member_type: 'standard',  claimed_at: '2026-02-14T09:00:00Z', vacated_at: null, vacated_by: null },
+  { id: '5', slot_id: 'A.3.F', member_name: 'Rita Kiln',   member_email: 'rita@asmbly.org',  phone_last4: '9012', neon_account_id: null, neon_membership_status: 'Active',   member_type: 'comped',    claimed_at: '2026-01-20T14:00:00Z', vacated_at: null, vacated_by: null },
+  { id: '6', slot_id: 'B.5.L', member_name: 'Sue Wheel',   member_email: 'sue@asmbly.org',   phone_last4: '3456', neon_account_id: null, neon_membership_status: null,       member_type: 'standard',  claimed_at: '2026-03-10T11:00:00Z', vacated_at: null, vacated_by: null },
+  { id: '7', slot_id: 'B.4.F', member_name: 'Tom Glaze',   member_email: 'tom@asmbly.org',   phone_last4: '7890', neon_account_id: null, neon_membership_status: 'Inactive', member_type: 'standard',  claimed_at: '2026-02-28T16:00:00Z', vacated_at: null, vacated_by: null },
 ]
 
 const INITIAL_SETTINGS = {
