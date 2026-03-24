@@ -128,7 +128,11 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
     const halfTaken = singleHalfTaken
     const fullTaken = fullShelves.filter(s => currentMap.has(s.slot_id)).length + halfPairsTaken
 
-    const freeHalfSet = new Set(halfShelves.filter(s => !currentMap.has(s.slot_id)).map(s => s.slot_id))
+    const freeHalfSet = new Set(
+      halfShelves
+        .filter(s => !currentMap.has(s.slot_id) && !(holdOverrides[s.slot_id] ?? s.on_hold))
+        .map(s => s.slot_id)
+    )
     const halfFree = freeHalfSet.size
     const countedPairs = new Set<string>()
     let possibleFullFree = 0
@@ -167,7 +171,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
     ))
 
     return { halfTaken, fullTaken, halfFree, possibleFullFree, activeMembers, lapsedMembers, volunteerMembers, compedMembers }
-  }, [memberShelves, assignments, currentMap, typeOverrides])
+  }, [memberShelves, assignments, currentMap, typeOverrides, holdOverrides])
 
   const shelfMap = useMemo(() => {
     const m = new Map<string, Shelf>()
