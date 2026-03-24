@@ -75,7 +75,10 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
   }
 
   async function handleHoldToggle(slotId: string, currentHold: boolean): Promise<void> {
-    if (!currentHold && !window.confirm(`Put shelf ${slotId} on hold? Members will not be able to select it.`)) return
+    const msg = currentHold
+      ? `Remove hold on shelf ${slotId}? Members will be able to select it.`
+      : `Put shelf ${slotId} on hold? Members will not be able to select it.`
+    if (!window.confirm(msg)) return
     setHoldOverrides(prev => ({ ...prev, [slotId]: !currentHold }))
     await fetch(`/api/admin/shelves/${encodeURIComponent(slotId)}`, {
       method: 'PATCH',
