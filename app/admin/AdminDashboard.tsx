@@ -479,16 +479,26 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
         {tab === 'table' && (
           <>
             {/* Stats */}
-            <div className="grid grid-cols-5 gap-2 mb-6">
-              {statCards.map(s => (
-                <div key={s.label} className={`relative bg-zinc-900 border ${s.border} rounded-xl p-3 overflow-hidden`}>
+            {(() => {
+              const shelfCards = statCards.slice(0, 6)
+              const memberCards = statCards.slice(6)
+              const cardCls = (s: typeof statCards[0]) =>
+                `relative bg-zinc-900 border ${s.border} rounded-xl p-3 overflow-hidden`
+              const renderCard = (s: typeof statCards[0]) => (
+                <div key={s.label} className={cardCls(s)}>
                   <div className={`absolute inset-0 bg-gradient-to-br ${s.accent} pointer-events-none`} />
                   <div className={`relative text-3xl font-black ${s.num} leading-none mb-1.5`}>{s.value}</div>
                   <div className="relative text-[10px] font-semibold text-zinc-400 leading-snug">{s.label}</div>
                   {s.note && <div className="relative text-[9px] text-zinc-600 mt-1">{s.note}</div>}
                 </div>
-              ))}
-            </div>
+              )
+              return (
+                <div className="flex flex-col gap-2 mb-6">
+                  <div className="grid grid-cols-6 gap-2">{shelfCards.map(renderCard)}</div>
+                  <div className="grid grid-cols-4 gap-2">{memberCards.map(renderCard)}</div>
+                </div>
+              )
+            })()}
 
             {/* Search + Filter */}
             <div className="flex flex-col sm:flex-row gap-3 mb-4">
