@@ -311,6 +311,7 @@ export default function DemoPage() {
           phone_last4,
           neon_account_id: neonAccountId ?? null,
           neon_membership_status: 'Active',
+          member_type: 'standard',
           claimed_at: new Date().toISOString(),
           vacated_at: null,
           vacated_by: null,
@@ -395,7 +396,7 @@ export default function DemoPage() {
         const a: Assignment = {
           id: `demo-${Date.now()}`, slot_id: slotId,
           member_name: memberName, member_email: memberEmail, phone_last4: phoneLast4,
-          neon_account_id: null, neon_membership_status: null,
+          neon_account_id: null, neon_membership_status: null, member_type: 'standard',
           claimed_at: new Date().toISOString(), vacated_at: null, vacated_by: null,
         }
         setAllAssignments(p => [...p, a])
