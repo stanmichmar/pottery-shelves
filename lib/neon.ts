@@ -26,6 +26,18 @@ export interface NeonMember {
  * Look up a member by email. Returns null if not found or API fails.
  */
 export async function getMemberByEmail(email: string): Promise<NeonMember | null> {
+  // Demo/test bypass — returns a fake active member without hitting Neon
+  if (process.env.TEST_MEMBER_EMAIL && email.trim().toLowerCase() === process.env.TEST_MEMBER_EMAIL.toLowerCase()) {
+    return {
+      accountId: 'test-account',
+      firstName: 'Test',
+      lastName: 'Member',
+      email: email.trim().toLowerCase(),
+      membershipStatus: 'Active',
+      membershipExpiration: null,
+    }
+  }
+
   try {
     const res = await fetch(
       `${BASE}/accounts/search`,
