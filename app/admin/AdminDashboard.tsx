@@ -7,9 +7,10 @@ import type { Shelf, Assignment } from '@/lib/supabase'
 import UnitsView from './UnitsView'
 import SettingsView from './SettingsView'
 
-type SortKey = 'unit' | 'slot_id' | 'shelf_status' | 'member_name' | 'member_status' | 'email' | 'since'
+type SortKey = 'unit' | 'slot_id' | 'shelf_status' | 'member_name' | 'member_status' | 'member_type' | 'email' | 'since'
 type SortDir = 'asc' | 'desc'
 type Tab = 'table' | 'units' | 'settings'
+type FilterKey = 'all' | 'free' | 'taken' | 'active' | 'lapsed' | 'inactive' | 'volunteer' | 'comped'
 
 interface Row { shelf: Shelf; assignment: Assignment | null }
 interface AuditResult { email: string; name: string; status: string }
@@ -19,6 +20,8 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
   const router = useRouter()
   const [tab, setTab] = useState<Tab>('table')
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: 'unit', dir: 'asc' })
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<FilterKey>('all')
   const [auditing, setAuditing] = useState(false)
   const [auditResults, setAuditResults] = useState<{ checked: number; active: number; results: AuditResult[] } | null>(null)
   const [auditError, setAuditError] = useState('')
@@ -39,6 +42,15 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
     } finally {
       setNotifying(prev => { const s = new Set(prev); s.delete(assignmentId); return s })
     }
+  }
+
+  async function handleMemberTypeChange(assignmentId: string, newType: string) {
+    await fetch(`/api/admin/assignments/${assignmentId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ field: 'member_type', value: newType }),
+    })
+    router.refresh()
   }
 
   const currentMap = useMemo(() => {
@@ -66,7 +78,10 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
       }
     }
     const activeEmails = new Set(assignments.filter(a => a.neon_membership_status === 'Active').map(a => a.member_email))
-    return { halfTaken, fullTaken, halfFree, possibleFullFree, activeMembers: activeEmails.size }
+    const lapsedEmails = new Set(assignments.filter(a => a.neon_membership_status === 'Lapsed').map(a => a.member_email))
+    const volunteerMembers = assignments.filter(a => (a.member_type ?? 'standard') === 'volunteer').length
+    const compedMembers = assignments.filter(a => (a.member_type ?? 'standard') === 'comped').length
+    return { halfTaken, fullTaken, halfFree, possibleFullFree, activeMembers: activeEmails.size, lapsedMembers: lapsedEmails.size, volunteerMembers, compedMembers }
   }, [memberShelves, assignments, currentMap])
 
   const rows: Row[] = useMemo(
@@ -81,18 +96,41 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
     return [...rows].sort((a, b) => {
       let av = '', bv = ''
       switch (sort.key) {
-        case 'unit':          av = a.shelf.unit;                                bv = b.shelf.unit; break
-        case 'slot_id':       av = a.shelf.slot_id;                            bv = b.shelf.slot_id; break
-        case 'shelf_status':  av = a.assignment ? 'Taken' : 'Free';            bv = b.assignment ? 'Taken' : 'Free'; break
-        case 'member_name':   av = a.assignment?.member_name ?? '';             bv = b.assignment?.member_name ?? ''; break
-        case 'member_status': av = a.assignment?.neon_membership_status ?? '';  bv = b.assignment?.neon_membership_status ?? ''; break
-        case 'email':         av = a.assignment?.member_email ?? '';            bv = b.assignment?.member_email ?? ''; break
-        case 'since':         av = a.assignment?.claimed_at ?? '';              bv = b.assignment?.claimed_at ?? ''; break
+        case 'unit':          av = a.shelf.unit;                                 bv = b.shelf.unit; break
+        case 'slot_id':       av = a.shelf.slot_id;                              bv = b.shelf.slot_id; break
+        case 'shelf_status':  av = a.assignment ? 'Taken' : 'Free';             bv = b.assignment ? 'Taken' : 'Free'; break
+        case 'member_name':   av = a.assignment?.member_name ?? '';              bv = b.assignment?.member_name ?? ''; break
+        case 'member_status': av = a.assignment?.neon_membership_status ?? '';   bv = b.assignment?.neon_membership_status ?? ''; break
+        case 'member_type':   av = a.assignment?.member_type ?? 'standard';      bv = b.assignment?.member_type ?? 'standard'; break
+        case 'email':         av = a.assignment?.member_email ?? '';             bv = b.assignment?.member_email ?? ''; break
+        case 'since':         av = a.assignment?.claimed_at ?? '';               bv = b.assignment?.claimed_at ?? ''; break
       }
       const cmp = av.localeCompare(bv, undefined, { numeric: true })
       return sort.dir === 'asc' ? cmp : -cmp
     })
   }, [rows, sort])
+
+  const filteredRows = useMemo(() => {
+    return sortedRows.filter(({ shelf, assignment }) => {
+      if (search) {
+        const q = search.toLowerCase()
+        const matchName = assignment?.member_name?.toLowerCase().includes(q) ?? false
+        const matchEmail = assignment?.member_email?.toLowerCase().includes(q) ?? false
+        const matchSlot = shelf.slot_id.toLowerCase().includes(q)
+        if (!matchName && !matchEmail && !matchSlot) return false
+      }
+      switch (filter) {
+        case 'free':     return !assignment
+        case 'taken':    return !!assignment
+        case 'active':   return assignment?.neon_membership_status === 'Active'
+        case 'lapsed':   return assignment?.neon_membership_status === 'Lapsed'
+        case 'inactive': return assignment?.neon_membership_status === 'Inactive'
+        case 'volunteer': return (assignment?.member_type ?? 'standard') === 'volunteer'
+        case 'comped':   return (assignment?.member_type ?? 'standard') === 'comped'
+        default:         return true
+      }
+    })
+  }, [sortedRows, search, filter])
 
   function toggleSort(key: SortKey) {
     setSort(prev => prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' })
@@ -115,12 +153,69 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
     }
   }
 
+  function handleExport() {
+    const date = new Date().toLocaleDateString('en-US')
+    const iso = new Date().toISOString().slice(0, 10)
+    const lines: string[] = []
+
+    lines.push('# POTS Dashboard Export')
+    lines.push(`# Exported,${date}`)
+    lines.push('')
+    lines.push('# Summary')
+    lines.push('Metric,Value')
+    lines.push(`Half Shelves Taken,${stats.halfTaken}`)
+    lines.push(`Full Shelves Taken,${stats.fullTaken}`)
+    lines.push(`Half Shelves Free,${stats.halfFree}`)
+    lines.push(`Full Shelves Free (Adjacent Pairs),${stats.possibleFullFree}`)
+    lines.push(`Active Members,${stats.activeMembers}`)
+    lines.push(`Lapsed Members,${stats.lapsedMembers}`)
+    lines.push(`Volunteer Members,${stats.volunteerMembers}`)
+    lines.push(`Comped Members,${stats.compedMembers}`)
+    lines.push('')
+    lines.push('# Member Shelf Data')
+    lines.push('Unit,Shelf,Status,Member,Membership Status,Member Type,Email,Claimed Date')
+
+    for (const { shelf, assignment } of sortedRows) {
+      const status = assignment ? 'Taken' : 'Free'
+      const member = (assignment?.member_name ?? '').replace(/"/g, '""')
+      const membership = assignment?.neon_membership_status ?? ''
+      const mtype = assignment?.member_type ?? ''
+      const email = assignment?.member_email ?? ''
+      const since = assignment?.claimed_at ? new Date(assignment.claimed_at).toLocaleDateString('en-US') : ''
+      lines.push(`${shelf.unit},${shelf.slot_id},${status},"${member}","${membership}","${mtype}","${email}","${since}"`)
+    }
+
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `pots-export-${iso}.csv`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+  }
+
   const statCards = [
-    { label: 'Half Shelves Taken',    value: stats.halfTaken,        accent: 'from-rose-500/20 to-transparent',    num: 'text-rose-400',    border: 'border-rose-500/30' },
-    { label: 'Full Shelves Taken',    value: stats.fullTaken,        accent: 'from-orange-500/20 to-transparent',  num: 'text-orange-400',  border: 'border-orange-500/30' },
-    { label: 'Half Shelves Free',     value: stats.halfFree,         accent: 'from-violet-500/20 to-transparent',  num: 'text-violet-400',  border: 'border-violet-500/30' },
-    { label: 'Full Shelves Free',     value: stats.possibleFullFree, accent: 'from-sky-500/20 to-transparent',     num: 'text-sky-400',     border: 'border-sky-500/30', note: 'Adjacent free pairs' },
-    { label: 'Active Members',        value: stats.activeMembers,    accent: 'from-emerald-500/20 to-transparent', num: 'text-emerald-400', border: 'border-emerald-500/30', note: 'Run audit to refresh' },
+    { label: 'Half Shelves Taken',    value: stats.halfTaken,         accent: 'from-rose-500/20 to-transparent',     num: 'text-rose-400',    border: 'border-rose-500/30' },
+    { label: 'Full Shelves Taken',    value: stats.fullTaken,         accent: 'from-orange-500/20 to-transparent',   num: 'text-orange-400',  border: 'border-orange-500/30' },
+    { label: 'Half Shelves Free',     value: stats.halfFree,          accent: 'from-violet-500/20 to-transparent',   num: 'text-violet-400',  border: 'border-violet-500/30' },
+    { label: 'Full Shelves Free',     value: stats.possibleFullFree,  accent: 'from-sky-500/20 to-transparent',      num: 'text-sky-400',     border: 'border-sky-500/30',     note: 'Adjacent free pairs' },
+    { label: 'Active Members',        value: stats.activeMembers,     accent: 'from-emerald-500/20 to-transparent',  num: 'text-emerald-400', border: 'border-emerald-500/30', note: 'Run audit to refresh' },
+    { label: 'Lapsed Members',        value: stats.lapsedMembers,     accent: 'from-amber-500/20 to-transparent',    num: 'text-amber-400',   border: 'border-amber-500/30',   note: 'Run audit to refresh' },
+    { label: 'Volunteer Members',     value: stats.volunteerMembers,  accent: 'from-purple-500/20 to-transparent',   num: 'text-purple-400',  border: 'border-purple-500/30' },
+    { label: 'Comped Members',        value: stats.compedMembers,     accent: 'from-pink-500/20 to-transparent',     num: 'text-pink-400',    border: 'border-pink-500/30' },
+  ]
+
+  const filterOptions: { key: FilterKey; label: string }[] = [
+    { key: 'all',      label: 'All' },
+    { key: 'free',     label: 'Free' },
+    { key: 'taken',    label: 'Taken' },
+    { key: 'active',   label: 'Active' },
+    { key: 'lapsed',   label: 'Lapsed' },
+    { key: 'inactive', label: 'Inactive' },
+    { key: 'volunteer', label: 'Volunteer' },
+    { key: 'comped',   label: 'Comped' },
   ]
 
   return (
@@ -136,43 +231,52 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={() => setAddMemberOpen(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white rounded-lg font-medium text-sm transition-colors"
-          >
-            <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-            </svg>
-            Add Member
-          </button>
-          <button
-            onClick={() => setRemoveMemberOpen(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-rose-600 hover:bg-rose-500 active:bg-rose-700 text-white rounded-lg font-medium text-sm transition-colors"
-          >
-            <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14" />
-            </svg>
-            Remove Member
-          </button>
-          <button
-            onClick={runAudit}
-            disabled={auditing}
-            className="flex items-center gap-2 px-4 py-2 bg-violet-600 hover:bg-violet-500 active:bg-violet-700 disabled:opacity-40 text-white rounded-lg font-medium text-sm transition-colors"
-          >
-            {auditing ? (
-              <>
-                <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin inline-block" />
-                Checking…
-              </>
-            ) : (
-              <>
-                <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
-                </svg>
-                Run Audit
-              </>
-            )}
-          </button>
+            <button
+              onClick={() => setAddMemberOpen(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white rounded-lg font-medium text-sm transition-colors"
+            >
+              <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+              </svg>
+              Add Member
+            </button>
+            <button
+              onClick={() => setRemoveMemberOpen(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-rose-600 hover:bg-rose-500 active:bg-rose-700 text-white rounded-lg font-medium text-sm transition-colors"
+            >
+              <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14" />
+              </svg>
+              Remove Member
+            </button>
+            <button
+              onClick={runAudit}
+              disabled={auditing}
+              className="flex items-center gap-2 px-4 py-2 bg-violet-600 hover:bg-violet-500 active:bg-violet-700 disabled:opacity-40 text-white rounded-lg font-medium text-sm transition-colors"
+            >
+              {auditing ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin inline-block" />
+                  Checking…
+                </>
+              ) : (
+                <>
+                  <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+                  </svg>
+                  Run Audit
+                </>
+              )}
+            </button>
+            <button
+              onClick={handleExport}
+              className="flex items-center gap-2 px-4 py-2 bg-zinc-700 hover:bg-zinc-600 active:bg-zinc-800 text-white rounded-lg font-medium text-sm transition-colors"
+            >
+              <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
+              </svg>
+              Export
+            </button>
           </div>
         </div>
 
@@ -209,7 +313,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
         {tab === 'table' && (
           <>
             {/* Stats */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-8">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
               {statCards.map(s => (
                 <div key={s.label} className={`relative bg-zinc-900 border ${s.border} rounded-xl p-4 overflow-hidden`}>
                   <div className={`absolute inset-0 bg-gradient-to-br ${s.accent} pointer-events-none`} />
@@ -218,6 +322,44 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
                   {s.note && <div className="relative text-[10px] text-zinc-600 mt-1.5">{s.note}</div>}
                 </div>
               ))}
+            </div>
+
+            {/* Search + Filter */}
+            <div className="flex flex-col sm:flex-row gap-3 mb-4">
+              <div className="relative flex-1">
+                <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+                </svg>
+                <input
+                  type="text"
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  placeholder="Search member, email, shelf…"
+                  className="w-full pl-9 pr-4 py-2 bg-zinc-900 border border-zinc-800 focus:border-violet-500 focus:ring-1 focus:ring-violet-500/20 rounded-xl text-zinc-100 placeholder-zinc-600 outline-none text-sm transition"
+                />
+                {search && (
+                  <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-600 hover:text-zinc-300 transition-colors">
+                    <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                )}
+              </div>
+              <div className="flex gap-1 flex-wrap">
+                {filterOptions.map(opt => (
+                  <button
+                    key={opt.key}
+                    onClick={() => setFilter(opt.key)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                      filter === opt.key
+                        ? 'bg-violet-600 text-white'
+                        : 'bg-zinc-900 border border-zinc-800 text-zinc-500 hover:text-zinc-300 hover:border-zinc-600'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Table */}
@@ -232,6 +374,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
                         { key: 'shelf_status',  label: 'Status' },
                         { key: 'member_name',   label: 'Member' },
                         { key: 'member_status', label: 'Membership' },
+                        { key: 'member_type',   label: 'Type' },
                         { key: 'email',         label: 'Email' },
                         { key: 'since',         label: 'Since' },
                       ] as { key: SortKey; label: string }[]).map(col => (
@@ -249,7 +392,14 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
                     </tr>
                   </thead>
                   <tbody>
-                    {sortedRows.map(({ shelf, assignment }, i) => (
+                    {filteredRows.length === 0 && (
+                      <tr>
+                        <td colSpan={8} className="px-4 py-10 text-center text-zinc-600 text-sm">
+                          No results match your search or filter.
+                        </td>
+                      </tr>
+                    )}
+                    {filteredRows.map(({ shelf, assignment }, i) => (
                       <tr
                         key={shelf.slot_id}
                         className={`border-b border-zinc-800/50 hover:bg-zinc-800/30 transition-colors last:border-0 ${i % 2 === 0 ? '' : 'bg-zinc-900/30'}`}
@@ -264,6 +414,15 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
                         </td>
                         <td className="px-4 py-3">
                           {assignment ? <MemberStatusPill status={assignment.neon_membership_status} /> : <Dash />}
+                        </td>
+                        <td className="px-4 py-3">
+                          {assignment ? (
+                            <MemberTypeSelect
+                              assignmentId={assignment.id}
+                              memberType={(assignment.member_type ?? 'standard') as 'standard' | 'volunteer' | 'comped'}
+                              onChange={handleMemberTypeChange}
+                            />
+                          ) : <Dash />}
                         </td>
                         <td className="px-4 py-3 text-zinc-500 text-xs">
                           <div className="flex items-center gap-2">
@@ -291,6 +450,11 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
                   </tbody>
                 </table>
               </div>
+              {filteredRows.length > 0 && (
+                <div className="px-4 py-2 border-t border-zinc-800 text-[11px] text-zinc-600">
+                  Showing {filteredRows.length} of {rows.length} shelves
+                </div>
+              )}
             </div>
           </>
         )}
@@ -354,6 +518,30 @@ function MemberStatusPill({ status }: { status: string | null }) {
   )
 }
 
+function MemberTypeSelect({ assignmentId, memberType, onChange }: {
+  assignmentId: string
+  memberType: 'standard' | 'volunteer' | 'comped'
+  onChange: (id: string, type: string) => void
+}) {
+  const styles: Record<string, string> = {
+    standard:  'bg-zinc-800 text-zinc-400 border-zinc-700 hover:border-zinc-500',
+    volunteer: 'bg-purple-500/10 text-purple-400 border-purple-500/20 hover:border-purple-500/50',
+    comped:    'bg-pink-500/10 text-pink-400 border-pink-500/20 hover:border-pink-500/50',
+  }
+  const t = memberType ?? 'standard'
+  return (
+    <select
+      value={t}
+      onChange={e => onChange(assignmentId, e.target.value)}
+      className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border cursor-pointer outline-none transition-colors ${styles[t] ?? styles.standard}`}
+    >
+      <option value="standard">Standard</option>
+      <option value="volunteer">Volunteer</option>
+      <option value="comped">Comped</option>
+    </select>
+  )
+}
+
 
 // ── Add / Remove Member Modals ────────────────────────────────────────────────
 
@@ -386,6 +574,7 @@ function AddMemberModal({ freeShelves, onClose, onSuccess }: {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
+  const [memberType, setMemberType] = useState<'standard' | 'volunteer' | 'comped'>('standard')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -397,7 +586,7 @@ function AddMemberModal({ freeShelves, onClose, onSuccess }: {
       const res = await fetch('/api/admin/assign', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slotId, memberName: name, memberEmail: email, phoneLast4: phone }),
+        body: JSON.stringify({ slotId, memberName: name, memberEmail: email, phoneLast4: phone, memberType }),
       })
       const data = await res.json()
       if (!res.ok) { setError(data.error); return }
@@ -440,7 +629,7 @@ function AddMemberModal({ freeShelves, onClose, onSuccess }: {
           <ModalField label="Email">
             <input type="email" required value={email} onChange={e => setEmail(e.target.value)} className={modalInputCls} placeholder="member@example.com" />
           </ModalField>
-          <ModalField label="Last 4 of Phone">
+          <ModalField label="4 Digit PIN">
             <input
               type="text" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required
               value={phone}
@@ -448,6 +637,13 @@ function AddMemberModal({ freeShelves, onClose, onSuccess }: {
               className={modalInputCls} placeholder="1234"
             />
             <p className="text-xs text-zinc-600">Used to verify identity when vacating.</p>
+          </ModalField>
+          <ModalField label="Member Type">
+            <select value={memberType} onChange={e => setMemberType(e.target.value as 'standard' | 'volunteer' | 'comped')} className={modalSelectCls}>
+              <option value="standard">Standard</option>
+              <option value="volunteer">Volunteer</option>
+              <option value="comped">Comped</option>
+            </select>
           </ModalField>
           {error && <div className="text-xs text-red-400 bg-red-950/40 border border-red-800/40 rounded-lg px-3 py-2">{error}</div>}
           <div className="flex gap-2 pt-1">

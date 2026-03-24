@@ -10,8 +10,16 @@ export async function POST(request: Request) {
   }
 
   const u = unit?.toUpperCase().trim()
-  if (!u || !/^[A-Z]{1,2}$/.test(u)) {
-    return NextResponse.json({ error: 'Unit label must be 1–2 letters (e.g. A, AA, BA).' }, { status: 400 })
+
+  // Member shelves: 1–2 letters only. Ops shelves: 2–4 alphanumeric (e.g. KO1, SO1)
+  const memberPattern = /^[A-Z]{1,2}$/
+  const opsPattern = /^[A-Z0-9]{2,4}$/
+  const valid = unit_type === 'ops' ? opsPattern.test(u) : memberPattern.test(u)
+  if (!u || !valid) {
+    const hint = unit_type === 'ops'
+      ? '2–4 letters/numbers (e.g. KO1, SO1, K1)'
+      : '1–2 letters (e.g. A, AA, BA)'
+    return NextResponse.json({ error: `Unit label must be ${hint}.` }, { status: 400 })
   }
 
   // Check it's not already taken

@@ -48,7 +48,19 @@ export default function UnitsView({ shelves, assignments }: Props) {
     return units
   }, [shelves])
 
-  const sortedUnits = useMemo(() => [...unitMap.keys()].sort(), [unitMap])
+  // Member units always sort before ops units
+  const sortedUnits = useMemo(() => {
+    const keys = [...unitMap.keys()]
+    const member = keys.filter(u => {
+      const firstRow = unitMap.get(u)!.get([...unitMap.get(u)!.keys()][0])!
+      return firstRow[0].unit_type !== 'ops'
+    }).sort()
+    const ops = keys.filter(u => {
+      const firstRow = unitMap.get(u)!.get([...unitMap.get(u)!.keys()][0])!
+      return firstRow[0].unit_type === 'ops'
+    }).sort()
+    return [...member, ...ops]
+  }, [unitMap])
 
   const nextLetter = useMemo(() => {
     for (let i = 0; i < 26; i++) {
@@ -117,6 +129,14 @@ export default function UnitsView({ shelves, assignments }: Props) {
     }
   }
 
+  // Input sanitizer: member = letters only, ops = alphanumeric
+  function sanitizeUnitInput(val: string, type: 'member' | 'ops') {
+    const up = val.toUpperCase()
+    return type === 'ops'
+      ? up.replace(/[^A-Z0-9]/g, '').slice(0, 4)
+      : up.replace(/[^A-Z]/g, '').slice(0, 2)
+  }
+
   return (
     <div>
       {removeError && (
@@ -129,6 +149,7 @@ export default function UnitsView({ shelves, assignments }: Props) {
         {sortedUnits.map(unit => {
           const rows = unitMap.get(unit)!
           const sortedRows = [...rows.keys()].sort((a, b) => parseInt(b) - parseInt(a))
+          const isOps = rows.get([...rows.keys()][0])![0].unit_type === 'ops'
 
           return (
             <div key={unit} className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
@@ -138,14 +159,14 @@ export default function UnitsView({ shelves, assignments }: Props) {
                     <div className="flex items-center gap-1.5">
                       <input
                         autoFocus
-                        maxLength={2}
+                        maxLength={4}
                         value={editDraft}
-                        onChange={e => { setEditDraft(e.target.value.toUpperCase()); setEditError('') }}
+                        onChange={e => { setEditDraft(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')); setEditError('') }}
                         onKeyDown={e => {
                           if (e.key === 'Enter') handleRenameUnit(unit)
                           if (e.key === 'Escape') setEditingUnit(null)
                         }}
-                        className="w-10 h-8 rounded-lg bg-zinc-800 border border-violet-500 text-violet-400 font-black text-sm text-center outline-none"
+                        className="w-14 h-8 rounded-lg bg-zinc-800 border border-violet-500 text-violet-400 font-black text-sm text-center outline-none"
                       />
                       <button
                         onClick={() => handleRenameUnit(unit)}
@@ -167,18 +188,16 @@ export default function UnitsView({ shelves, assignments }: Props) {
                       <button
                         onClick={() => { setEditingUnit(unit); setEditDraft(unit); setEditError('') }}
                         title="Click to rename"
-                        className="w-8 h-8 rounded-lg bg-violet-500/10 border border-violet-500/20 hover:border-violet-500/50 flex items-center justify-center font-black text-violet-400 text-sm transition-colors"
+                        className="min-w-[2rem] h-8 px-2 rounded-lg bg-violet-500/10 border border-violet-500/20 hover:border-violet-500/50 flex items-center justify-center font-black text-violet-400 text-sm transition-colors"
                       >
                         {unit}
                       </button>
                       <span className="font-semibold text-zinc-200 text-sm">Unit {unit}</span>
                       <span className="text-xs text-zinc-600">{sortedRows.length} rows</span>
-                      {(() => {
-                        const anyShelf = rows.get([...rows.keys()][0])![0]
-                        return anyShelf.unit_type === 'ops'
-                          ? <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-amber-400">Ops</span>
-                          : <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">Members</span>
-                      })()}
+                      {isOps
+                        ? <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-amber-400">Ops</span>
+                        : <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">Members</span>
+                      }
                     </>
                   )}
                 </div>
@@ -262,11 +281,11 @@ export default function UnitsView({ shelves, assignments }: Props) {
               <div className="flex items-center gap-2.5">
                 <input
                   autoFocus
-                  maxLength={2}
+                  maxLength={newUnitType === 'ops' ? 4 : 2}
                   value={newUnitLetter}
-                  onChange={e => { setNewUnitLetter(e.target.value.toUpperCase().replace(/[^A-Z]/g, '')); setSaveError('') }}
-                  placeholder="A"
-                  className="w-12 h-8 rounded-lg bg-zinc-800 border border-violet-500/50 focus:border-violet-500 text-violet-400 font-black text-sm text-center outline-none placeholder-zinc-700"
+                  onChange={e => { setNewUnitLetter(sanitizeUnitInput(e.target.value, newUnitType)); setSaveError('') }}
+                  placeholder={newUnitType === 'ops' ? 'KO1' : 'A'}
+                  className="w-16 h-8 rounded-lg bg-zinc-800 border border-violet-500/50 focus:border-violet-500 text-violet-400 font-black text-sm text-center outline-none placeholder-zinc-700"
                 />
                 <span className="font-semibold text-zinc-200 text-sm">New Unit</span>
               </div>
@@ -285,7 +304,7 @@ export default function UnitsView({ shelves, assignments }: Props) {
                   {(['member', 'ops'] as const).map(t => (
                     <button
                       key={t}
-                      onClick={() => setNewUnitType(t)}
+                      onClick={() => { setNewUnitType(t); setNewUnitLetter(sanitizeUnitInput(newUnitLetter, t)); setSaveError('') }}
                       className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-colors ${
                         newUnitType === t ? 'bg-violet-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
                       }`}
@@ -294,6 +313,9 @@ export default function UnitsView({ shelves, assignments }: Props) {
                     </button>
                   ))}
                 </div>
+                {newUnitType === 'ops' && (
+                  <p className="text-[11px] text-zinc-600 mt-1.5">Use 2–4 alphanumeric characters, e.g. KO1, SO1, K1</p>
+                )}
               </div>
 
               <div className="flex items-center justify-between mb-3">
@@ -362,11 +384,25 @@ function ShelfCell({ shelf, assignment, wide, onSaved }: {
 
   const isTaken = !!assignment
   const canEdit = shelf.unit_type === 'ops'
-  const statusColor = !isTaken ? '' :
+  const memberType = (assignment?.member_type ?? 'standard') as 'standard' | 'volunteer' | 'comped'
+
+  const statusColor =
+    !isTaken ? '' :
     assignment?.neon_membership_status === 'Active'   ? 'bg-emerald-400' :
     assignment?.neon_membership_status === 'Lapsed'   ? 'bg-amber-400'   :
     assignment?.neon_membership_status === 'Inactive' ? 'bg-zinc-500'    :
     'bg-zinc-600'
+
+  // Background: volunteer = purple, comped = pink, default taken = dark, free = green tint or dashed
+  const bgClass = !isTaken
+    ? (!canEdit
+        ? 'bg-emerald-500/5 border-emerald-500/20'
+        : 'bg-transparent border-zinc-800 border-dashed')
+    : memberType === 'volunteer'
+      ? 'bg-purple-500/15 border-purple-500/40'
+      : memberType === 'comped'
+        ? 'bg-pink-500/15 border-pink-500/40'
+        : 'bg-zinc-800/70 border-zinc-700/60'
 
   // Member shelves: always show assignment data. Ops shelves: show editable label.
   const displayText = canEdit
@@ -392,13 +428,7 @@ function ShelfCell({ shelf, assignment, wide, onSaved }: {
   }
 
   return (
-    <div className={`flex-1 rounded-lg px-2.5 py-2 border min-w-0 ${
-      isTaken
-        ? 'bg-zinc-800/70 border-zinc-700/60'
-        : !canEdit
-          ? 'bg-emerald-500/5 border-emerald-500/20'
-          : 'bg-transparent border-zinc-800 border-dashed'
-    }`}>
+    <div className={`flex-1 rounded-lg px-2.5 py-2 border min-w-0 ${bgClass}`}>
       <div className="flex items-center justify-between gap-1 mb-0.5">
         <span className="font-mono text-[9px] text-zinc-600 truncate">{shelf.slot_id}</span>
         {isTaken && !editing && <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusColor}`} />}
@@ -431,6 +461,17 @@ function ShelfCell({ shelf, assignment, wide, onSaved }: {
               ? <span className="italic text-zinc-700 group-hover:text-zinc-500 transition-colors">Free</span>
               : <span className="text-xs font-semibold text-emerald-400">Available</span>
           }
+        </div>
+      )}
+      {/* Volunteer / Comped tag */}
+      {isTaken && memberType === 'volunteer' && (
+        <div className="mt-0.5">
+          <span className="text-[8px] font-bold text-purple-400 uppercase tracking-wide">Volunteer Shelf</span>
+        </div>
+      )}
+      {isTaken && memberType === 'comped' && (
+        <div className="mt-0.5">
+          <span className="text-[8px] font-bold text-pink-400 uppercase tracking-wide">Comped Shelf</span>
         </div>
       )}
     </div>

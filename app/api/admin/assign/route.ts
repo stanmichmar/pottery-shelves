@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
 
 export async function POST(request: Request) {
-  const { slotId, memberName, memberEmail, phoneLast4 } = await request.json() as {
+  const { slotId, memberName, memberEmail, phoneLast4, memberType } = await request.json() as {
     slotId: string; memberName: string; memberEmail: string; phoneLast4: string
+    memberType?: 'standard' | 'volunteer' | 'comped'
   }
 
   if (!slotId || !memberName || !memberEmail || !phoneLast4) {
@@ -26,6 +27,7 @@ export async function POST(request: Request) {
     member_name: memberName,
     member_email: memberEmail,
     phone_last4: phoneLast4,
+    member_type: memberType ?? 'standard',
   })
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

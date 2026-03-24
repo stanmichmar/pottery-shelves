@@ -5,6 +5,7 @@ const ALLOWED: Record<string, true> = {
   member_name: true,
   member_email: true,
   neon_membership_status: true,
+  member_type: true,
 }
 
 export async function PATCH(

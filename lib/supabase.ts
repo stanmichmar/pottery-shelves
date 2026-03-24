@@ -20,6 +20,7 @@ export interface Assignment {
   phone_last4: string
   neon_account_id: string | null
   neon_membership_status: string | null
+  member_type: 'standard' | 'volunteer' | 'comped'
   claimed_at: string
   vacated_at: string | null
   vacated_by: string | null
