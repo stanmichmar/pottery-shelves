@@ -105,8 +105,29 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
     const halfShelves = memberShelves.filter(s => isHalfSlot(s.slot_id))
     const fullShelves = memberShelves.filter(s => isFullSlot(s.slot_id))
 
-    const halfTaken = halfShelves.filter(s => currentMap.has(s.slot_id)).length
-    const fullTaken = fullShelves.filter(s => currentMap.has(s.slot_id)).length
+    // For half shelves: same-owner adjacent pairs count as Full, lone halves count as Half
+    const seenHalf = new Set<string>()
+    let singleHalfTaken = 0
+    let halfPairsTaken = 0
+    for (const shelf of halfShelves) {
+      if (!currentMap.has(shelf.slot_id) || seenHalf.has(shelf.slot_id)) continue
+      seenHalf.add(shelf.slot_id)
+      const assignment = currentMap.get(shelf.slot_id)!
+      const mateId = mateOf(shelf.slot_id)
+      const mateAssignment = mateId ? currentMap.get(mateId) ?? null : null
+      const sameOwner = mateAssignment != null && (
+        mateAssignment.member_email === assignment.member_email ||
+        mateAssignment.member_name.toLowerCase() === assignment.member_name.toLowerCase()
+      )
+      if (mateId && mateAssignment && sameOwner && !seenHalf.has(mateId)) {
+        seenHalf.add(mateId)
+        halfPairsTaken++
+      } else {
+        singleHalfTaken++
+      }
+    }
+    const halfTaken = singleHalfTaken
+    const fullTaken = fullShelves.filter(s => currentMap.has(s.slot_id)).length + halfPairsTaken
 
     const freeHalfSet = new Set(halfShelves.filter(s => !currentMap.has(s.slot_id)).map(s => s.slot_id))
     const halfFree = freeHalfSet.size
