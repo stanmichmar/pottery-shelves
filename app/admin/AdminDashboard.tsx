@@ -10,7 +10,7 @@ import SettingsView from './SettingsView'
 type SortKey = 'unit' | 'slot_id' | 'shelf_status' | 'size' | 'member_name' | 'member_status' | 'member_type' | 'email' | 'since'
 type SortDir = 'asc' | 'desc'
 type Tab = 'table' | 'units' | 'settings'
-type FilterKey = 'all' | 'free' | 'taken' | 'active' | 'lapsed' | 'inactive' | 'volunteer' | 'comped'
+type FilterKey = 'all' | 'free' | 'on-hold' | 'taken' | 'half' | 'full' | 'active' | 'lapsed' | 'inactive' | 'volunteer' | 'comped'
 
 interface Row { shelf: Shelf; assignment: Assignment | null }
 interface AuditResult { email: string; name: string; status: string }
@@ -212,17 +212,20 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
         if (!matchName && !matchEmail && !matchSlot) return false
       }
       switch (filter) {
-        case 'free':     return !assignment
-        case 'taken':    return !!assignment
-        case 'active':   return assignment?.neon_membership_status === 'Active'
-        case 'lapsed':   return assignment?.neon_membership_status === 'Lapsed'
-        case 'inactive': return assignment?.neon_membership_status === 'Inactive'
+        case 'free':      return !assignment && !(holdOverrides[shelf.slot_id] ?? shelf.on_hold)
+        case 'on-hold':   return holdOverrides[shelf.slot_id] ?? shelf.on_hold ?? false
+        case 'taken':     return !!assignment
+        case 'half':      return /\.(L|R)$/i.test(shelf.slot_id)
+        case 'full':      return /\.F$/i.test(shelf.slot_id)
+        case 'active':    return assignment?.neon_membership_status === 'Active'
+        case 'lapsed':    return assignment?.neon_membership_status === 'Lapsed'
+        case 'inactive':  return assignment?.neon_membership_status === 'Inactive'
         case 'volunteer': return (assignment?.member_type ?? 'standard') === 'volunteer'
-        case 'comped':   return (assignment?.member_type ?? 'standard') === 'comped'
+        case 'comped':    return (assignment?.member_type ?? 'standard') === 'comped'
         default:         return true
       }
     })
-  }, [sortedRows, search, filter])
+  }, [sortedRows, search, filter, holdOverrides])
 
   // Combine adjacent half-shelf pairs belonging to same member into one display row
   interface DisplayRow {
@@ -367,14 +370,17 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
   ]
 
   const filterOptions: { key: FilterKey; label: string }[] = [
-    { key: 'all',      label: 'All' },
-    { key: 'free',     label: 'Free' },
-    { key: 'taken',    label: 'Taken' },
-    { key: 'active',   label: 'Active' },
-    { key: 'lapsed',   label: 'Lapsed' },
-    { key: 'inactive', label: 'Inactive' },
+    { key: 'all',       label: 'All' },
+    { key: 'free',      label: 'Free' },
+    { key: 'on-hold',   label: 'On Hold' },
+    { key: 'taken',     label: 'Taken' },
+    { key: 'half',      label: 'Half' },
+    { key: 'full',      label: 'Full' },
+    { key: 'active',    label: 'Active' },
+    { key: 'lapsed',    label: 'Lapsed' },
+    { key: 'inactive',  label: 'Inactive' },
     { key: 'volunteer', label: 'Volunteer' },
-    { key: 'comped',   label: 'Comped' },
+    { key: 'comped',    label: 'Comped' },
   ]
 
   return (
