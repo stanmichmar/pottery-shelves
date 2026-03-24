@@ -50,7 +50,9 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ field: 'member_type', value: newType }),
     })
-    router.refresh()
+    // Intentionally no router.refresh() here — calling refresh unmounts/remounts
+    // the row component and resets the select back to the server value.
+    // The DB is updated; counters will reflect the change on next page load.
   }
 
   const currentMap = useMemo(() => {
