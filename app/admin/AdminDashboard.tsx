@@ -158,10 +158,11 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
         const mateId = mateOf(shelf.slot_id)
         const mateShelf = mateId ? shelfMap.get(mateId) ?? null : null
         const mateAssignment = mateId ? currentMap.get(mateId) ?? null : null
-        if (
-          mateShelf && mateAssignment && !seen.has(mateId!) &&
-          mateAssignment.member_email === assignment.member_email
-        ) {
+        const sameOwner = mateAssignment != null && (
+          mateAssignment.member_email === assignment.member_email ||
+          mateAssignment.member_name.toLowerCase() === assignment.member_name.toLowerCase()
+        )
+        if (mateShelf && mateAssignment && !seen.has(mateId!) && sameOwner) {
           seen.add(mateId!)
           const [a, b] = [shelf.slot_id, mateId!].sort()
           result.push({ key: shelf.slot_id, shelf, mateShelf, shelfDisplay: `${a}, ${b}`, assignment, size: 'Full' })
@@ -233,7 +234,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
       if (shelf.type === 'half' && assignment) {
         const mid = mateOf(shelf.slot_id)
         const mateA = mid ? currentMap.get(mid) : null
-        if (mateA && mateA.member_email === assignment.member_email && !exportSeen.has(mid!)) {
+        if (mateA && !exportSeen.has(mid!) && (mateA.member_email === assignment.member_email || mateA.member_name.toLowerCase() === assignment.member_name.toLowerCase())) {
           exportSeen.add(mid!)
           const [a, b] = [shelf.slot_id, mid!].sort()
           shelfDisplay = `${a}/${b}`
