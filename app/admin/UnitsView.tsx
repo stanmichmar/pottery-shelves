@@ -7,11 +7,12 @@ import type { Shelf, Assignment } from '@/lib/supabase'
 interface Props {
   shelves: Shelf[]
   assignments: Assignment[]
+  typeOverrides?: Record<string, string>
 }
 
 type RowConfig = { type: 'half' | 'full' }
 
-export default function UnitsView({ shelves, assignments }: Props) {
+export default function UnitsView({ shelves, assignments, typeOverrides = {} }: Props) {
   const router = useRouter()
   const [addingUnit, setAddingUnit] = useState(false)
   const [newUnitLetter, setNewUnitLetter] = useState('')
@@ -237,7 +238,7 @@ export default function UnitsView({ shelves, assignments }: Props) {
                     return (
                       <div key={rowNum} className="flex gap-1.5 items-stretch">
                         <span className="text-[10px] font-mono text-zinc-700 w-5 text-right shrink-0 pt-2">{rowNum}</span>
-                        <ShelfCell shelf={shelf} assignment={currentMap.get(shelf.slot_id) ?? null} wide onSaved={handleLabelSaved} />
+                        <ShelfCell shelf={shelf} assignment={currentMap.get(shelf.slot_id) ?? null} wide onSaved={handleLabelSaved} typeOverrides={typeOverrides} />
                       </div>
                     )
                   }
@@ -247,7 +248,7 @@ export default function UnitsView({ shelves, assignments }: Props) {
                     <div key={rowNum} className="flex gap-1.5 items-stretch">
                       <span className="text-[10px] font-mono text-zinc-700 w-5 text-right shrink-0 pt-2">{rowNum}</span>
                       {sortedHalves.map(shelf => (
-                        <ShelfCell key={shelf.slot_id} shelf={shelf} assignment={currentMap.get(shelf.slot_id) ?? null} onSaved={handleLabelSaved} />
+                        <ShelfCell key={shelf.slot_id} shelf={shelf} assignment={currentMap.get(shelf.slot_id) ?? null} onSaved={handleLabelSaved} typeOverrides={typeOverrides} />
                       ))}
                     </div>
                   )
@@ -375,8 +376,8 @@ export default function UnitsView({ shelves, assignments }: Props) {
   )
 }
 
-function ShelfCell({ shelf, assignment, wide, onSaved }: {
-  shelf: Shelf; assignment: Assignment | null; wide?: boolean; onSaved: () => void
+function ShelfCell({ shelf, assignment, wide, onSaved, typeOverrides = {} }: {
+  shelf: Shelf; assignment: Assignment | null; wide?: boolean; onSaved: () => void; typeOverrides?: Record<string, string>
 }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
@@ -384,7 +385,7 @@ function ShelfCell({ shelf, assignment, wide, onSaved }: {
 
   const isTaken = !!assignment
   const canEdit = shelf.unit_type === 'ops'
-  const memberType = (assignment?.member_type ?? 'standard') as 'standard' | 'volunteer' | 'comped'
+  const memberType = (assignment ? (typeOverrides[assignment.id] ?? assignment.member_type ?? 'standard') : 'standard') as 'standard' | 'volunteer' | 'comped'
 
   const statusColor =
     !isTaken ? '' :

@@ -589,7 +589,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
             </div>
           </>
         )}
-        {tab === 'units' && <UnitsView shelves={shelves} assignments={assignments} />}
+        {tab === 'units' && <UnitsView shelves={shelves} assignments={assignments} typeOverrides={typeOverrides} />}
         {tab === 'settings' && <SettingsView />}
 
       </div>
