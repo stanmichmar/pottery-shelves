@@ -369,8 +369,8 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
   const statCards = [
     { label: 'Half Shelves Taken',    value: stats.halfTaken,        accent: 'from-blue-500/20 to-transparent',     num: 'text-blue-400',    border: 'border-blue-500/30' },
     { label: 'Full Shelves Taken',    value: stats.fullTaken,        accent: 'from-blue-500/20 to-transparent',     num: 'text-blue-400',    border: 'border-blue-500/30' },
-    { label: 'Half Shelves Free',     value: stats.halfFree,         accent: 'from-yellow-500/20 to-transparent',   num: 'text-yellow-400',  border: 'border-yellow-500/30' },
-    { label: 'Full Shelves Free',     value: stats.possibleFullFree, accent: 'from-yellow-500/20 to-transparent',   num: 'text-yellow-400',  border: 'border-yellow-500/30', note: 'Adjacent pairs' },
+    { label: 'Half Shelves Free',     value: stats.halfFree,         accent: 'from-orange-500/20 to-transparent',   num: 'text-orange-400',  border: 'border-orange-500/30' },
+    { label: 'Full Shelves Free',     value: stats.possibleFullFree, accent: 'from-orange-500/20 to-transparent',   num: 'text-orange-400',  border: 'border-orange-500/30', note: 'Adjacent pairs' },
     { label: 'Half Shelves On Hold',  value: stats.halfOnHold,       accent: 'from-amber-500/20 to-transparent',    num: 'text-amber-400',   border: 'border-amber-500/30' },
     { label: 'Full Shelves On Hold',  value: stats.fullOnHold,       accent: 'from-amber-500/20 to-transparent',    num: 'text-amber-400',   border: 'border-amber-500/30' },
     { label: 'Active Memberships',    value: stats.activeMembers,    accent: 'from-emerald-500/20 to-transparent',  num: 'text-emerald-400', border: 'border-emerald-500/30', note: 'Run audit to refresh' },
