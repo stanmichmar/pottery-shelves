@@ -215,8 +215,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
         case 'free':      return !assignment && !(holdOverrides[shelf.slot_id] ?? shelf.on_hold)
         case 'on-hold':   return holdOverrides[shelf.slot_id] ?? shelf.on_hold ?? false
         case 'taken':     return !!assignment
-        case 'half':      return /\.(L|R)$/i.test(shelf.slot_id)
-        case 'full':      return /\.F$/i.test(shelf.slot_id)
+
         case 'active':    return assignment?.neon_membership_status === 'Active'
         case 'lapsed':    return assignment?.neon_membership_status === 'Lapsed'
         case 'inactive':  return assignment?.neon_membership_status === 'Inactive'
@@ -271,12 +270,15 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
   }, [filteredRows, shelfMap, currentMap])
 
   const sortedDisplayRows = useMemo(() => {
-    if (sort.key !== 'size') return displayRows
-    return [...displayRows].sort((a, b) => {
+    let result = displayRows
+    if (filter === 'half') result = result.filter(r => r.size === 'Half')
+    if (filter === 'full') result = result.filter(r => r.size === 'Full')
+    if (sort.key !== 'size') return result
+    return [...result].sort((a, b) => {
       const cmp = a.size.localeCompare(b.size) // 'Full' < 'Half' alphabetically
       return sort.dir === 'asc' ? cmp : -cmp
     })
-  }, [displayRows, sort])
+  }, [displayRows, sort, filter])
 
   function toggleSort(key: SortKey) {
     setSort(prev => prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' })
