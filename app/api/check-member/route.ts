@@ -5,6 +5,12 @@ export async function POST(req: NextRequest) {
   const { email } = await req.json()
   if (!email) return NextResponse.json({ error: 'Email required.' }, { status: 400 })
 
+  const normalized = email.trim().toLowerCase()
+
+  if (normalized === 'test@asmbly.org' && process.env.TEST_MEMBER_EMAIL === 'test@asmbly.org') {
+    return NextResponse.json({ name: 'Test Member', email: normalized, accountId: 'test-account' })
+  }
+
   const member = await getMemberByEmail(email.trim().toLowerCase())
 
   if (!member) {
