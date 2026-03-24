@@ -21,7 +21,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
   const [tab, setTab] = useState<Tab>('table')
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: 'unit', dir: 'asc' })
   const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<FilterKey>('all')
+  const [activeFilters, setActiveFilters] = useState<Set<FilterKey>>(new Set())
   const [auditing, setAuditing] = useState(false)
   const [auditResults, setAuditResults] = useState<{ checked: number; active: number; results: AuditResult[] } | null>(null)
   const [auditError, setAuditError] = useState('')
@@ -211,20 +211,21 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
         const matchSlot = shelf.slot_id.toLowerCase().includes(q)
         if (!matchName && !matchEmail && !matchSlot) return false
       }
-      switch (filter) {
-        case 'free':      return !assignment && !(holdOverrides[shelf.slot_id] ?? shelf.on_hold)
-        case 'on-hold':   return holdOverrides[shelf.slot_id] ?? shelf.on_hold ?? false
-        case 'taken':     return !!assignment
-
-        case 'active':    return assignment?.neon_membership_status === 'Active'
-        case 'lapsed':    return assignment?.neon_membership_status === 'Lapsed'
-        case 'inactive':  return assignment?.neon_membership_status === 'Inactive'
-        case 'volunteer': return (assignment?.member_type ?? 'standard') === 'volunteer'
-        case 'comped':    return (assignment?.member_type ?? 'standard') === 'comped'
-        default:         return true
+      for (const f of activeFilters) {
+        switch (f) {
+          case 'free':      if (!(!assignment && !(holdOverrides[shelf.slot_id] ?? shelf.on_hold))) return false; break
+          case 'on-hold':   if (!(holdOverrides[shelf.slot_id] ?? shelf.on_hold ?? false)) return false; break
+          case 'taken':     if (!assignment) return false; break
+          case 'active':    if (assignment?.neon_membership_status !== 'Active') return false; break
+          case 'lapsed':    if (assignment?.neon_membership_status !== 'Lapsed') return false; break
+          case 'inactive':  if (assignment?.neon_membership_status !== 'Inactive') return false; break
+          case 'volunteer': if ((assignment?.member_type ?? 'standard') !== 'volunteer') return false; break
+          case 'comped':    if ((assignment?.member_type ?? 'standard') !== 'comped') return false; break
+        }
       }
+      return true
     })
-  }, [sortedRows, search, filter, holdOverrides])
+  }, [sortedRows, search, activeFilters, holdOverrides])
 
   // Combine adjacent half-shelf pairs belonging to same member into one display row
   interface DisplayRow {
@@ -271,14 +272,14 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
 
   const sortedDisplayRows = useMemo(() => {
     let result = displayRows
-    if (filter === 'half') result = result.filter(r => r.size === 'Half')
-    if (filter === 'full') result = result.filter(r => r.size === 'Full')
+    if (activeFilters.has('half')) result = result.filter(r => r.size === 'Half')
+    if (activeFilters.has('full')) result = result.filter(r => r.size === 'Full')
     if (sort.key !== 'size') return result
     return [...result].sort((a, b) => {
       const cmp = a.size.localeCompare(b.size) // 'Full' < 'Half' alphabetically
       return sort.dir === 'asc' ? cmp : -cmp
     })
-  }, [displayRows, sort, filter])
+  }, [displayRows, sort, activeFilters])
 
   function toggleSort(key: SortKey) {
     setSort(prev => prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' })
@@ -513,12 +514,26 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
                 )}
               </div>
               <div className="flex gap-1 flex-wrap">
-                {filterOptions.map(opt => (
+                <button
+                  onClick={() => setActiveFilters(new Set())}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                    activeFilters.size === 0
+                      ? 'bg-violet-600 text-white'
+                      : 'bg-zinc-900 border border-zinc-800 text-zinc-500 hover:text-zinc-300 hover:border-zinc-600'
+                  }`}
+                >
+                  All
+                </button>
+                {filterOptions.filter(o => o.key !== 'all').map(opt => (
                   <button
                     key={opt.key}
-                    onClick={() => setFilter(opt.key)}
+                    onClick={() => setActiveFilters(prev => {
+                      const next = new Set(prev)
+                      next.has(opt.key) ? next.delete(opt.key) : next.add(opt.key)
+                      return next
+                    })}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                      filter === opt.key
+                      activeFilters.has(opt.key)
                         ? 'bg-violet-600 text-white'
                         : 'bg-zinc-900 border border-zinc-800 text-zinc-500 hover:text-zinc-300 hover:border-zinc-600'
                     }`}
