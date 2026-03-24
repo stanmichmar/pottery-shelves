@@ -27,8 +27,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
   const [auditError, setAuditError] = useState('')
   const [notifying, setNotifying] = useState<Set<string>>(new Set())
   const [notified, setNotified] = useState<Set<string>>(new Set())
-  const [addMemberOpen, setAddMemberOpen] = useState(false)
-  const [removeMemberOpen, setRemoveMemberOpen] = useState(false)
+  const [manageMembersOpen, setManageMembersOpen] = useState(false)
   const [typeOverrides, setTypeOverrides] = useState<Record<string, string>>({})
   const [holdOverrides, setHoldOverrides] = useState<Record<string, boolean>>({})
 
@@ -400,22 +399,13 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <button
-              onClick={() => setAddMemberOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white rounded-lg font-medium text-sm transition-colors"
+              onClick={() => setManageMembersOpen(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-zinc-700 hover:bg-zinc-600 active:bg-zinc-800 text-white rounded-lg font-medium text-sm transition-colors"
             >
               <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
               </svg>
-              Add Member
-            </button>
-            <button
-              onClick={() => setRemoveMemberOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-rose-600 hover:bg-rose-500 active:bg-rose-700 text-white rounded-lg font-medium text-sm transition-colors"
-            >
-              <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14" />
-              </svg>
-              Remove Member
+              Manage Members
             </button>
             <button
               onClick={runAudit}
@@ -670,18 +660,12 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
 
       </div>
 
-      {addMemberOpen && (
-        <AddMemberModal
+      {manageMembersOpen && (
+        <ManageMembersModal
           freeShelves={freeShelves}
-          onClose={() => setAddMemberOpen(false)}
-          onSuccess={() => { setAddMemberOpen(false); router.refresh() }}
-        />
-      )}
-      {removeMemberOpen && (
-        <RemoveMemberModal
           takenRows={takenRows}
-          onClose={() => setRemoveMemberOpen(false)}
-          onSuccess={() => { setRemoveMemberOpen(false); router.refresh() }}
+          onClose={() => setManageMembersOpen(false)}
+          onSuccess={() => { setManageMembersOpen(false); router.refresh() }}
         />
       )}
     </div>
@@ -771,7 +755,56 @@ function ModalOverlay({ children }: { children: React.ReactNode }) {
   )
 }
 
-function AddMemberModal({ freeShelves, onClose, onSuccess }: {
+function ManageMembersModal({ freeShelves, takenRows, onClose, onSuccess }: {
+  freeShelves: Shelf[]
+  takenRows: { shelf: Shelf; assignment: Assignment }[]
+  onClose: () => void
+  onSuccess: () => void
+}) {
+  const [tab, setTab] = useState<'add' | 'remove' | 'move'>('add')
+  const tabs = [
+    { key: 'add' as const,    label: 'Add Member' },
+    { key: 'remove' as const, label: 'Remove Member' },
+    { key: 'move' as const,   label: 'Move Member' },
+  ]
+  return (
+    <ModalOverlay>
+      <div className="bg-zinc-900 border border-zinc-700 rounded-2xl w-full max-w-md shadow-2xl flex flex-col max-h-[90vh]">
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-zinc-800 shrink-0">
+          <h3 className="font-bold text-zinc-100">Manage Members</h3>
+          <button onClick={onClose} className="text-zinc-600 hover:text-zinc-300 transition-colors p-1">
+            <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        {/* Tabs */}
+        <div className="flex gap-1 px-6 pt-3 shrink-0">
+          {tabs.map(t => (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                tab === t.key ? 'bg-violet-600 text-white' : 'text-zinc-500 hover:text-zinc-300 bg-zinc-800'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {/* Content */}
+        <div className="overflow-y-auto px-6 py-5">
+          {tab === 'add'    && <AddMemberSection    freeShelves={freeShelves} onClose={onClose} onSuccess={onSuccess} />}
+          {tab === 'remove' && <RemoveMemberSection takenRows={takenRows}    onClose={onClose} onSuccess={onSuccess} />}
+          {tab === 'move'   && <MoveMemberSection   freeShelves={freeShelves} takenRows={takenRows} onClose={onClose} onSuccess={onSuccess} />}
+        </div>
+      </div>
+    </ModalOverlay>
+  )
+}
+
+function AddMemberSection({ freeShelves, onClose, onSuccess }: {
   freeShelves: Shelf[]
   onClose: () => void
   onSuccess: () => void
@@ -805,66 +838,52 @@ function AddMemberModal({ freeShelves, onClose, onSuccess }: {
   }
 
   if (freeShelves.length === 0) {
-    return (
-      <ModalOverlay>
-        <div className="bg-zinc-900 border border-zinc-700 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
-          <h3 className="font-bold text-zinc-100 mb-2">Add Member</h3>
-          <p className="text-zinc-400 text-sm mb-4">No free shelves available.</p>
-          <button onClick={onClose} className="w-full py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium text-sm transition-colors">Close</button>
-        </div>
-      </ModalOverlay>
-    )
+    return <p className="text-zinc-400 text-sm py-2">No free shelves available.</p>
   }
 
   return (
-    <ModalOverlay>
-      <div className="bg-zinc-900 border border-zinc-700 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
-        <h3 className="font-bold text-zinc-100 mb-1">Add Member</h3>
-        <p className="text-zinc-500 text-sm mb-5">Manually assign a member to a free shelf.</p>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <ModalField label="Shelf">
-            <select value={slotId} onChange={e => setSlotId(e.target.value)} className={modalSelectCls}>
-              {freeShelves.map(s => (
-                <option key={s.slot_id} value={s.slot_id}>{s.slot_id} — {s.type}</option>
-              ))}
-            </select>
-          </ModalField>
-          <ModalField label="Member Name">
-            <input type="text" required autoFocus value={name} onChange={e => setName(e.target.value)} className={modalInputCls} placeholder="Full name" />
-          </ModalField>
-          <ModalField label="Email">
-            <input type="email" required value={email} onChange={e => setEmail(e.target.value)} className={modalInputCls} placeholder="member@example.com" />
-          </ModalField>
-          <ModalField label="4 Digit PIN">
-            <input
-              type="text" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required
-              value={phone}
-              onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              className={modalInputCls} placeholder="1234"
-            />
-            <p className="text-xs text-zinc-600">Used to verify identity when vacating.</p>
-          </ModalField>
-          <ModalField label="Member Type">
-            <select value={memberType} onChange={e => setMemberType(e.target.value as 'standard' | 'volunteer' | 'comped')} className={modalSelectCls}>
-              <option value="standard">Standard</option>
-              <option value="volunteer">Volunteer</option>
-              <option value="comped">Comped</option>
-            </select>
-          </ModalField>
-          {error && <div className="text-xs text-red-400 bg-red-950/40 border border-red-800/40 rounded-lg px-3 py-2">{error}</div>}
-          <div className="flex gap-2 pt-1">
-            <button type="button" onClick={onClose} className="flex-1 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium text-sm transition-colors">Cancel</button>
-            <button type="submit" disabled={saving} className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-medium text-sm transition-colors">
-              {saving ? 'Adding…' : 'Add Member'}
-            </button>
-          </div>
-        </form>
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <ModalField label="Shelf">
+        <select value={slotId} onChange={e => setSlotId(e.target.value)} className={modalSelectCls}>
+          {freeShelves.map(s => (
+            <option key={s.slot_id} value={s.slot_id}>{s.slot_id} — {s.type}</option>
+          ))}
+        </select>
+      </ModalField>
+      <ModalField label="Member Name">
+        <input type="text" required autoFocus value={name} onChange={e => setName(e.target.value)} className={modalInputCls} placeholder="Full name" />
+      </ModalField>
+      <ModalField label="Email">
+        <input type="email" required value={email} onChange={e => setEmail(e.target.value)} className={modalInputCls} placeholder="member@example.com" />
+      </ModalField>
+      <ModalField label="4 Digit PIN">
+        <input
+          type="text" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required
+          value={phone}
+          onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 4))}
+          className={modalInputCls} placeholder="1234"
+        />
+        <p className="text-xs text-zinc-600">Used to verify identity when vacating.</p>
+      </ModalField>
+      <ModalField label="Member Type">
+        <select value={memberType} onChange={e => setMemberType(e.target.value as 'standard' | 'volunteer' | 'comped')} className={modalSelectCls}>
+          <option value="standard">Standard</option>
+          <option value="volunteer">Volunteer</option>
+          <option value="comped">Comped</option>
+        </select>
+      </ModalField>
+      {error && <div className="text-xs text-red-400 bg-red-950/40 border border-red-800/40 rounded-lg px-3 py-2">{error}</div>}
+      <div className="flex gap-2 pt-1">
+        <button type="button" onClick={onClose} className="flex-1 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium text-sm transition-colors">Cancel</button>
+        <button type="submit" disabled={saving} className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-medium text-sm transition-colors">
+          {saving ? 'Adding…' : 'Add Member'}
+        </button>
       </div>
-    </ModalOverlay>
+    </form>
   )
 }
 
-function RemoveMemberModal({ takenRows, onClose, onSuccess }: {
+function RemoveMemberSection({ takenRows, onClose, onSuccess }: {
   takenRows: { shelf: Shelf; assignment: Assignment }[]
   onClose: () => void
   onSuccess: () => void
@@ -892,48 +911,160 @@ function RemoveMemberModal({ takenRows, onClose, onSuccess }: {
   }
 
   if (takenRows.length === 0) {
-    return (
-      <ModalOverlay>
-        <div className="bg-zinc-900 border border-zinc-700 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
-          <h3 className="font-bold text-zinc-100 mb-2">Remove Member</h3>
-          <p className="text-zinc-400 text-sm mb-4">No shelves are currently taken.</p>
-          <button onClick={onClose} className="w-full py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium text-sm transition-colors">Close</button>
-        </div>
-      </ModalOverlay>
-    )
+    return <p className="text-zinc-400 text-sm py-2">No shelves are currently taken.</p>
   }
 
   return (
-    <ModalOverlay>
-      <div className="bg-zinc-900 border border-zinc-700 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
-        <h3 className="font-bold text-zinc-100 mb-1">Remove Member</h3>
-        <p className="text-zinc-500 text-sm mb-5">Vacate a shelf and remove its assignment.</p>
-        <div className="flex flex-col gap-4">
-          <ModalField label="Shelf">
-            <select value={selectedId} onChange={e => setSelectedId(e.target.value)} className={modalSelectCls}>
-              {takenRows.map(r => (
-                <option key={r.assignment.id} value={r.assignment.id}>
-                  {r.shelf.slot_id} — {r.assignment.member_name}
-                </option>
-              ))}
-            </select>
-          </ModalField>
-          {selected && (
-            <div className="bg-zinc-800/60 border border-zinc-700/50 rounded-xl p-3 space-y-1.5 text-sm">
-              <div className="flex gap-3"><span className="text-zinc-600 w-12 shrink-0 text-xs">Member</span><span className="text-zinc-300 text-xs">{selected.assignment.member_name}</span></div>
-              <div className="flex gap-3"><span className="text-zinc-600 w-12 shrink-0 text-xs">Email</span><span className="text-zinc-400 text-xs">{selected.assignment.member_email}</span></div>
-              <div className="flex gap-3"><span className="text-zinc-600 w-12 shrink-0 text-xs">Since</span><span className="text-zinc-500 text-xs">{new Date(selected.assignment.claimed_at).toLocaleDateString('en-US')}</span></div>
-            </div>
-          )}
-          {error && <div className="text-xs text-red-400 bg-red-950/40 border border-red-800/40 rounded-lg px-3 py-2">{error}</div>}
-          <div className="flex gap-2 pt-1">
-            <button onClick={onClose} className="flex-1 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium text-sm transition-colors">Cancel</button>
-            <button onClick={handleRemove} disabled={saving} className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-medium text-sm transition-colors">
-              {saving ? 'Removing…' : 'Remove Member'}
-            </button>
-          </div>
+    <div className="flex flex-col gap-4">
+      <p className="text-zinc-500 text-sm">Vacate a shelf and remove its assignment.</p>
+      <ModalField label="Shelf">
+        <select value={selectedId} onChange={e => setSelectedId(e.target.value)} className={modalSelectCls}>
+          {takenRows.map(r => (
+            <option key={r.assignment.id} value={r.assignment.id}>
+              {r.shelf.slot_id} — {r.assignment.member_name}
+            </option>
+          ))}
+        </select>
+      </ModalField>
+      {selected && (
+        <div className="bg-zinc-800/60 border border-zinc-700/50 rounded-xl p-3 space-y-1.5">
+          <div className="flex gap-3"><span className="text-zinc-600 w-12 shrink-0 text-xs">Member</span><span className="text-zinc-300 text-xs">{selected.assignment.member_name}</span></div>
+          <div className="flex gap-3"><span className="text-zinc-600 w-12 shrink-0 text-xs">Email</span><span className="text-zinc-400 text-xs">{selected.assignment.member_email}</span></div>
+          <div className="flex gap-3"><span className="text-zinc-600 w-12 shrink-0 text-xs">Since</span><span className="text-zinc-500 text-xs">{new Date(selected.assignment.claimed_at).toLocaleDateString('en-US')}</span></div>
         </div>
+      )}
+      {error && <div className="text-xs text-red-400 bg-red-950/40 border border-red-800/40 rounded-lg px-3 py-2">{error}</div>}
+      <div className="flex gap-2 pt-1">
+        <button onClick={onClose} className="flex-1 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium text-sm transition-colors">Cancel</button>
+        <button onClick={handleRemove} disabled={saving} className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-medium text-sm transition-colors">
+          {saving ? 'Removing…' : 'Remove Member'}
+        </button>
       </div>
-    </ModalOverlay>
+    </div>
+  )
+}
+
+function MoveMemberSection({ freeShelves, takenRows, onClose, onSuccess }: {
+  freeShelves: Shelf[]
+  takenRows: { shelf: Shelf; assignment: Assignment }[]
+  onClose: () => void
+  onSuccess: () => void
+}) {
+  // Build unique members from takenRows (one entry per person)
+  const memberEntries = useMemo(() => {
+    const byKey = new Map<string, { primarySlotId: string; name: string; shelves: string[]; isHalf: boolean }>()
+    for (const { shelf, assignment } of takenRows) {
+      const key = assignment.member_email || assignment.member_name.toLowerCase()
+      if (!byKey.has(key)) {
+        byKey.set(key, { primarySlotId: shelf.slot_id, name: assignment.member_name, shelves: [], isHalf: false })
+      }
+      byKey.get(key)!.shelves.push(shelf.slot_id)
+    }
+    // Detect half shelf type
+    for (const entry of byKey.values()) {
+      entry.isHalf = /\.(L|R)$/i.test(entry.primarySlotId)
+    }
+    return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name))
+  }, [takenRows])
+
+  const [selectedKey, setSelectedKey] = useState(memberEntries[0]?.primarySlotId ?? '')
+  const [toSlotId, setToSlotId] = useState(freeShelves[0]?.slot_id ?? '')
+  const [claimFull, setClaimFull] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  const selectedMember = memberEntries.find(e => e.primarySlotId === selectedKey)
+
+  // Filter destination shelves by same type as source
+  const destShelves = useMemo(() => {
+    if (!selectedMember) return freeShelves
+    return selectedMember.isHalf
+      ? freeShelves.filter(s => /\.(L|R)$/i.test(s.slot_id))
+      : freeShelves.filter(s => /\.F$/i.test(s.slot_id))
+  }, [freeShelves, selectedMember])
+
+  // Reset destination when member changes
+  const handleMemberChange = (slotId: string) => {
+    setSelectedKey(slotId)
+    setClaimFull(false)
+    setError('')
+    const entry = memberEntries.find(e => e.primarySlotId === slotId)
+    const dest = entry?.isHalf
+      ? freeShelves.find(s => /\.(L|R)$/i.test(s.slot_id))
+      : freeShelves.find(s => /\.F$/i.test(s.slot_id))
+    setToSlotId(dest?.slot_id ?? freeShelves[0]?.slot_id ?? '')
+  }
+
+  async function handleMove() {
+    if (!selectedKey || !toSlotId) return
+    setSaving(true)
+    setError('')
+    try {
+      const res = await fetch('/api/admin/move', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fromSlotId: selectedKey, toSlotId, claimFull }),
+      })
+      const data = await res.json()
+      if (!res.ok) { setError(data.error); return }
+      onSuccess()
+    } catch {
+      setError('Network error.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (takenRows.length === 0) return <p className="text-zinc-400 text-sm py-2">No members are currently assigned.</p>
+  if (freeShelves.length === 0) return <p className="text-zinc-400 text-sm py-2">No free shelves available to move to.</p>
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-zinc-500 text-sm">Move a member's shelf to a different available shelf.</p>
+      <ModalField label="Member">
+        <select value={selectedKey} onChange={e => handleMemberChange(e.target.value)} className={modalSelectCls}>
+          {memberEntries.map(e => (
+            <option key={e.primarySlotId} value={e.primarySlotId}>
+              {e.name} — {e.shelves.sort().join(', ')}
+            </option>
+          ))}
+        </select>
+      </ModalField>
+      {selectedMember && (
+        <div className="bg-zinc-800/60 border border-zinc-700/50 rounded-xl p-3 space-y-1">
+          <div className="flex gap-3"><span className="text-zinc-600 w-16 shrink-0 text-xs">Current</span><span className="text-zinc-300 text-xs font-mono">{selectedMember.shelves.sort().join(', ')}</span></div>
+          <div className="flex gap-3"><span className="text-zinc-600 w-16 shrink-0 text-xs">Type</span><span className="text-zinc-400 text-xs">{selectedMember.isHalf ? 'Half shelf' : 'Full shelf'}</span></div>
+        </div>
+      )}
+      <ModalField label="Move To">
+        {destShelves.length === 0 ? (
+          <p className="text-zinc-500 text-xs">No compatible free shelves available.</p>
+        ) : (
+          <select value={toSlotId} onChange={e => setToSlotId(e.target.value)} className={modalSelectCls}>
+            {destShelves.map(s => (
+              <option key={s.slot_id} value={s.slot_id}>{s.slot_id}</option>
+            ))}
+          </select>
+        )}
+      </ModalField>
+      {selectedMember?.isHalf && (
+        <label className="flex items-center gap-2.5 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={claimFull}
+            onChange={e => setClaimFull(e.target.checked)}
+            className="w-4 h-4 rounded accent-violet-500"
+          />
+          <span className="text-sm text-zinc-300">Also claim adjacent shelf (move as full shelf)</span>
+        </label>
+      )}
+      {error && <div className="text-xs text-red-400 bg-red-950/40 border border-red-800/40 rounded-lg px-3 py-2">{error}</div>}
+      <div className="flex gap-2 pt-1">
+        <button onClick={onClose} className="flex-1 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium text-sm transition-colors">Cancel</button>
+        <button onClick={handleMove} disabled={saving || destShelves.length === 0} className="flex-1 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white font-medium text-sm transition-colors">
+          {saving ? 'Moving…' : 'Move Member'}
+        </button>
+      </div>
+    </div>
   )
 }
