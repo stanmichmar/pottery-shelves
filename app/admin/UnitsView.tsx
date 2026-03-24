@@ -382,9 +382,11 @@ function ShelfCell({ shelf, assignment, wide, onSaved, typeOverrides = {} }: {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const [saving, setSaving] = useState(false)
+  const [holdOverride, setHoldOverride] = useState<boolean | null>(null)
 
   const isTaken = !!assignment
   const canEdit = shelf.unit_type === 'ops'
+  const isOnHold = holdOverride ?? shelf.on_hold ?? false
   const memberType = (assignment ? (typeOverrides[assignment.id] ?? assignment.member_type ?? 'standard') : 'standard') as 'standard' | 'volunteer' | 'comped'
 
   const statusColor =
@@ -394,21 +396,32 @@ function ShelfCell({ shelf, assignment, wide, onSaved, typeOverrides = {} }: {
     assignment?.neon_membership_status === 'Inactive' ? 'bg-zinc-500'    :
     'bg-zinc-600'
 
-  // Background: volunteer = purple, comped = pink, default taken = dark, free = green tint or dashed
-  const bgClass = !isTaken
-    ? (!canEdit
-        ? 'bg-emerald-500/5 border-emerald-500/20'
-        : 'bg-transparent border-zinc-800 border-dashed')
-    : memberType === 'volunteer'
-      ? 'bg-purple-500/15 border-purple-500/40'
-      : memberType === 'comped'
-        ? 'bg-pink-500/15 border-pink-500/40'
-        : 'bg-zinc-800/70 border-zinc-700/60'
+  // Background: on hold = amber, volunteer = purple, comped = pink, taken = dark, free = green tint or dashed
+  const bgClass = !isTaken && isOnHold
+    ? 'bg-amber-500/10 border-amber-500/30'
+    : !isTaken
+      ? (!canEdit ? 'bg-emerald-500/5 border-emerald-500/20' : 'bg-transparent border-zinc-800 border-dashed')
+      : memberType === 'volunteer'
+        ? 'bg-purple-500/15 border-purple-500/40'
+        : memberType === 'comped'
+          ? 'bg-pink-500/15 border-pink-500/40'
+          : 'bg-zinc-800/70 border-zinc-700/60'
 
   // Member shelves: always show assignment data. Ops shelves: show editable label.
   const displayText = canEdit
     ? (shelf.label || null)
     : (isTaken ? assignment?.member_name : null)
+
+  async function toggleHold() {
+    const newHold = !isOnHold
+    setHoldOverride(newHold)
+    await fetch(`/api/admin/shelves/${encodeURIComponent(shelf.slot_id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ on_hold: newHold }),
+    })
+    onSaved()
+  }
 
   function startEditing() {
     if (!canEdit) return
@@ -460,7 +473,9 @@ function ShelfCell({ shelf, assignment, wide, onSaved, typeOverrides = {} }: {
             ? <span className={`${canEdit ? 'group-hover:text-zinc-100 transition-colors' : ''} ${(canEdit && shelf.label) || (!canEdit && isTaken) ? 'text-zinc-200' : 'text-zinc-400'}`}>{displayText}</span>
             : canEdit
               ? <span className="italic text-zinc-700 group-hover:text-zinc-500 transition-colors">Free</span>
-              : <span className="text-xs font-semibold text-emerald-400">Available</span>
+              : isOnHold
+                ? <button onClick={toggleHold} title="Click to remove hold" className="text-xs font-semibold text-amber-400 hover:text-amber-300 transition-colors text-left">On Hold</button>
+                : <button onClick={toggleHold} title="Click to place on hold" className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-colors text-left">Available</button>
           }
         </div>
       )}

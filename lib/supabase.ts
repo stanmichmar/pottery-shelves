@@ -9,6 +9,7 @@ export interface Shelf {
   type: ShelfType
   unit_type: 'member' | 'ops'
   label: string | null
+  on_hold: boolean
   created_at: string
 }
 
