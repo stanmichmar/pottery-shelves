@@ -1,14 +1,17 @@
 import { Resend } from 'resend'
 
-const resend = new Resend(process.env.RESEND_API_KEY)
 const FROM = process.env.EMAIL_FROM ?? 'shelves@yourstudio.org'
 const STUDIO = process.env.NEXT_PUBLIC_STUDIO_NAME ?? 'Pottery Studio'
+
+function getResend() {
+  return new Resend(process.env.RESEND_API_KEY)
+}
 
 export async function sendClaimConfirmation({
   to, name, slotId, mate,
 }: { to: string; name: string; slotId: string; mate?: string }) {
   const shelf = mate ? `${slotId} + ${mate} (full)` : slotId
-  await resend.emails.send({
+  await getResend().emails.send({
     from: FROM,
     to,
     subject: `Your shelf ${shelf} is reserved — ${STUDIO}`,
@@ -24,7 +27,7 @@ export async function sendClaimConfirmation({
 export async function sendVacateConfirmation({
   to, name, slotId,
 }: { to: string; name: string; slotId: string }) {
-  await resend.emails.send({
+  await getResend().emails.send({
     from: FROM,
     to,
     subject: `Shelf ${slotId} vacated — ${STUDIO}`,
@@ -39,7 +42,7 @@ export async function sendVacateConfirmation({
 export async function sendLapsedWarning({
   to, name, slotId,
 }: { to: string; name: string; slotId: string }) {
-  await resend.emails.send({
+  await getResend().emails.send({
     from: FROM,
     to,
     subject: `Action required: renew your membership or clear your shelf — ${STUDIO}`,
@@ -67,7 +70,7 @@ export async function sendAuditReport({
   if (!recipients.length) return
 
   const inactive = checked - active
-  await resend.emails.send({
+  await getResend().emails.send({
     from: FROM,
     to: recipients,
     subject: `Shelf Audit Report — ${date} — ${STUDIO}`,
@@ -94,7 +97,7 @@ export async function sendAuditReport({
 export async function sendLapsedNotice({
   to, name, slotId,
 }: { to: string; name: string; slotId: string }) {
-  await resend.emails.send({
+  await getResend().emails.send({
     from: FROM,
     to,
     subject: `Your shelf has been released — ${STUDIO}`,
