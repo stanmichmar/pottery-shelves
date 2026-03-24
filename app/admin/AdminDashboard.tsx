@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { mateOf } from '@/lib/utils'
 import type { Shelf, Assignment } from '@/lib/supabase'
@@ -44,7 +44,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
     }
   }
 
-  async function handleMemberTypeChange(assignmentId: string, newType: string) {
+  async function handleMemberTypeChange(assignmentId: string, newType: string): Promise<void> {
     await fetch(`/api/admin/assignments/${assignmentId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -83,6 +83,12 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
     const compedMembers = assignments.filter(a => (a.member_type ?? 'standard') === 'comped').length
     return { halfTaken, fullTaken, halfFree, possibleFullFree, activeMembers: activeEmails.size, lapsedMembers: lapsedEmails.size, volunteerMembers, compedMembers }
   }, [memberShelves, assignments, currentMap])
+
+  const shelfMap = useMemo(() => {
+    const m = new Map<string, Shelf>()
+    for (const s of memberShelves) m.set(s.slot_id, s)
+    return m
+  }, [memberShelves])
 
   const rows: Row[] = useMemo(
     () => memberShelves.map(shelf => ({ shelf, assignment: currentMap.get(shelf.slot_id) ?? null })),
@@ -132,6 +138,48 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
     })
   }, [sortedRows, search, filter])
 
+  // Combine adjacent half-shelf pairs belonging to same member into one display row
+  interface DisplayRow {
+    key: string
+    shelf: Shelf
+    mateShelf: Shelf | null
+    shelfDisplay: string
+    assignment: Assignment | null
+    size: 'Half' | 'Full'
+  }
+
+  const displayRows = useMemo<DisplayRow[]>(() => {
+    const seen = new Set<string>()
+    const result: DisplayRow[] = []
+    for (const { shelf, assignment } of filteredRows) {
+      if (seen.has(shelf.slot_id)) continue
+      seen.add(shelf.slot_id)
+      if (shelf.type === 'half' && assignment) {
+        const mateId = mateOf(shelf.slot_id)
+        const mateShelf = mateId ? shelfMap.get(mateId) ?? null : null
+        const mateAssignment = mateId ? currentMap.get(mateId) ?? null : null
+        if (
+          mateShelf && mateAssignment && !seen.has(mateId!) &&
+          mateAssignment.member_email === assignment.member_email
+        ) {
+          seen.add(mateId!)
+          const [a, b] = [shelf.slot_id, mateId!].sort()
+          result.push({ key: shelf.slot_id, shelf, mateShelf, shelfDisplay: `${a}, ${b}`, assignment, size: 'Full' })
+          continue
+        }
+      }
+      result.push({
+        key: shelf.slot_id,
+        shelf,
+        mateShelf: null,
+        shelfDisplay: shelf.slot_id,
+        assignment,
+        size: shelf.type === 'full' ? 'Full' : 'Half',
+      })
+    }
+    return result
+  }, [filteredRows, shelfMap, currentMap])
+
   function toggleSort(key: SortKey) {
     setSort(prev => prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' })
   }
@@ -173,16 +221,32 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
     lines.push(`Comped Members,${stats.compedMembers}`)
     lines.push('')
     lines.push('# Member Shelf Data')
-    lines.push('Unit,Shelf,Status,Member,Membership Status,Member Type,Email,Claimed Date')
+    lines.push('Unit,Shelf,Size,Status,Member,Membership Status,Member Type,Email,Claimed Date')
 
+    // Build export display rows from sortedRows
+    const exportSeen = new Set<string>()
     for (const { shelf, assignment } of sortedRows) {
+      if (exportSeen.has(shelf.slot_id)) continue
+      exportSeen.add(shelf.slot_id)
+      let shelfDisplay = shelf.slot_id
+      let size = shelf.type === 'full' ? 'Full' : 'Half'
+      if (shelf.type === 'half' && assignment) {
+        const mid = mateOf(shelf.slot_id)
+        const mateA = mid ? currentMap.get(mid) : null
+        if (mateA && mateA.member_email === assignment.member_email && !exportSeen.has(mid!)) {
+          exportSeen.add(mid!)
+          const [a, b] = [shelf.slot_id, mid!].sort()
+          shelfDisplay = `${a}/${b}`
+          size = 'Full'
+        }
+      }
       const status = assignment ? 'Taken' : 'Free'
       const member = (assignment?.member_name ?? '').replace(/"/g, '""')
       const membership = assignment?.neon_membership_status ?? ''
       const mtype = assignment?.member_type ?? ''
       const email = assignment?.member_email ?? ''
       const since = assignment?.claimed_at ? new Date(assignment.claimed_at).toLocaleDateString('en-US') : ''
-      lines.push(`${shelf.unit},${shelf.slot_id},${status},"${member}","${membership}","${mtype}","${email}","${since}"`)
+      lines.push(`${shelf.unit},"${shelfDisplay}",${size},${status},"${member}","${membership}","${mtype}","${email}","${since}"`)
     }
 
     const blob = new Blob([lines.join('\n')], { type: 'text/csv' })
@@ -197,14 +261,14 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
   }
 
   const statCards = [
-    { label: 'Half Shelves Taken',    value: stats.halfTaken,         accent: 'from-rose-500/20 to-transparent',     num: 'text-rose-400',    border: 'border-rose-500/30' },
-    { label: 'Full Shelves Taken',    value: stats.fullTaken,         accent: 'from-orange-500/20 to-transparent',   num: 'text-orange-400',  border: 'border-orange-500/30' },
-    { label: 'Half Shelves Free',     value: stats.halfFree,          accent: 'from-violet-500/20 to-transparent',   num: 'text-violet-400',  border: 'border-violet-500/30' },
-    { label: 'Full Shelves Free',     value: stats.possibleFullFree,  accent: 'from-sky-500/20 to-transparent',      num: 'text-sky-400',     border: 'border-sky-500/30',     note: 'Adjacent free pairs' },
-    { label: 'Active Members',        value: stats.activeMembers,     accent: 'from-emerald-500/20 to-transparent',  num: 'text-emerald-400', border: 'border-emerald-500/30', note: 'Run audit to refresh' },
-    { label: 'Lapsed Members',        value: stats.lapsedMembers,     accent: 'from-amber-500/20 to-transparent',    num: 'text-amber-400',   border: 'border-amber-500/30',   note: 'Run audit to refresh' },
-    { label: 'Volunteer Members',     value: stats.volunteerMembers,  accent: 'from-purple-500/20 to-transparent',   num: 'text-purple-400',  border: 'border-purple-500/30' },
-    { label: 'Comped Members',        value: stats.compedMembers,     accent: 'from-pink-500/20 to-transparent',     num: 'text-pink-400',    border: 'border-pink-500/30' },
+    { label: 'Half Shelves Taken',  value: stats.halfTaken,         accent: 'from-blue-500/20 to-transparent',     num: 'text-blue-400',    border: 'border-blue-500/30' },
+    { label: 'Full Shelves Taken',  value: stats.fullTaken,         accent: 'from-blue-500/20 to-transparent',     num: 'text-blue-400',    border: 'border-blue-500/30' },
+    { label: 'Half Shelves Free',   value: stats.halfFree,          accent: 'from-yellow-500/20 to-transparent',   num: 'text-yellow-400',  border: 'border-yellow-500/30' },
+    { label: 'Full Shelves Free',   value: stats.possibleFullFree,  accent: 'from-yellow-500/20 to-transparent',   num: 'text-yellow-400',  border: 'border-yellow-500/30',  note: 'Adjacent free pairs' },
+    { label: 'Active Members',      value: stats.activeMembers,     accent: 'from-emerald-500/20 to-transparent',  num: 'text-emerald-400', border: 'border-emerald-500/30', note: 'Run audit to refresh' },
+    { label: 'Lapsed Members',      value: stats.lapsedMembers,     accent: 'from-red-500/20 to-transparent',      num: 'text-red-400',     border: 'border-red-500/30',     note: 'Run audit to refresh' },
+    { label: 'Volunteer Members',   value: stats.volunteerMembers,  accent: 'from-purple-500/20 to-transparent',   num: 'text-purple-400',  border: 'border-purple-500/30' },
+    { label: 'Comped Members',      value: stats.compedMembers,     accent: 'from-pink-500/20 to-transparent',     num: 'text-pink-400',    border: 'border-pink-500/30' },
   ]
 
   const filterOptions: { key: FilterKey; label: string }[] = [
@@ -372,42 +436,50 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
                         { key: 'unit',          label: 'Unit' },
                         { key: 'slot_id',       label: 'Shelf' },
                         { key: 'shelf_status',  label: 'Status' },
+                        { key: null,            label: 'Size' },
                         { key: 'member_name',   label: 'Member' },
                         { key: 'member_status', label: 'Membership' },
                         { key: 'member_type',   label: 'Type' },
                         { key: 'email',         label: 'Email' },
                         { key: 'since',         label: 'Since' },
-                      ] as { key: SortKey; label: string }[]).map(col => (
+                      ] as { key: SortKey | null; label: string }[]).map(col => (
                         <th
-                          key={col.key}
-                          onClick={() => toggleSort(col.key)}
-                          className="text-left px-4 py-3 text-[11px] font-semibold text-zinc-500 uppercase tracking-wider cursor-pointer select-none hover:text-zinc-200 transition-colors whitespace-nowrap"
+                          key={col.label}
+                          onClick={col.key ? () => toggleSort(col.key!) : undefined}
+                          className={`text-left px-4 py-3 text-[11px] font-semibold text-zinc-500 uppercase tracking-wider select-none whitespace-nowrap ${col.key ? 'cursor-pointer hover:text-zinc-200 transition-colors' : ''}`}
                         >
                           <span className="flex items-center gap-1.5">
                             {col.label}
-                            <SortIcon active={sort.key === col.key} dir={sort.dir} />
+                            {col.key && <SortIcon active={sort.key === col.key} dir={sort.dir} />}
                           </span>
                         </th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredRows.length === 0 && (
+                    {displayRows.length === 0 && (
                       <tr>
-                        <td colSpan={8} className="px-4 py-10 text-center text-zinc-600 text-sm">
+                        <td colSpan={9} className="px-4 py-10 text-center text-zinc-600 text-sm">
                           No results match your search or filter.
                         </td>
                       </tr>
                     )}
-                    {filteredRows.map(({ shelf, assignment }, i) => (
+                    {displayRows.map(({ key, shelf, shelfDisplay, assignment, size }, i) => (
                       <tr
-                        key={shelf.slot_id}
+                        key={key}
                         className={`border-b border-zinc-800/50 hover:bg-zinc-800/30 transition-colors last:border-0 ${i % 2 === 0 ? '' : 'bg-zinc-900/30'}`}
                       >
                         <td className="px-4 py-3 text-zinc-400 font-medium">{shelf.unit}</td>
-                        <td className="px-4 py-3 font-mono font-bold text-zinc-100 text-xs tracking-wider">{shelf.slot_id}</td>
+                        <td className="px-4 py-3 font-mono font-bold text-zinc-100 text-xs tracking-wider">{shelfDisplay}</td>
                         <td className="px-4 py-3">
                           <ShelfStatusPill taken={!!assignment} />
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
+                            size === 'Full'
+                              ? 'bg-violet-500/10 text-violet-400'
+                              : 'bg-zinc-700/60 text-zinc-400'
+                          }`}>{size}</span>
                         </td>
                         <td className="px-4 py-3 text-zinc-200">
                           {assignment ? <span className="text-sm">{assignment.member_name}</span> : <Dash />}
@@ -450,9 +522,9 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
                   </tbody>
                 </table>
               </div>
-              {filteredRows.length > 0 && (
+              {displayRows.length > 0 && (
                 <div className="px-4 py-2 border-t border-zinc-800 text-[11px] text-zinc-600">
-                  Showing {filteredRows.length} of {rows.length} shelves
+                  Showing {displayRows.length} of {rows.length} shelves
                 </div>
               )}
             </div>
@@ -521,19 +593,28 @@ function MemberStatusPill({ status }: { status: string | null }) {
 function MemberTypeSelect({ assignmentId, memberType, onChange }: {
   assignmentId: string
   memberType: 'standard' | 'volunteer' | 'comped'
-  onChange: (id: string, type: string) => void
+  onChange: (id: string, type: string) => Promise<void>
 }) {
+  const [localType, setLocalType] = useState<string>(memberType ?? 'standard')
+
+  useEffect(() => { setLocalType(memberType ?? 'standard') }, [memberType])
+
   const styles: Record<string, string> = {
     standard:  'bg-zinc-800 text-zinc-400 border-zinc-700 hover:border-zinc-500',
     volunteer: 'bg-purple-500/10 text-purple-400 border-purple-500/20 hover:border-purple-500/50',
     comped:    'bg-pink-500/10 text-pink-400 border-pink-500/20 hover:border-pink-500/50',
   }
-  const t = memberType ?? 'standard'
+
+  async function handleChange(newType: string) {
+    setLocalType(newType)
+    await onChange(assignmentId, newType)
+  }
+
   return (
     <select
-      value={t}
-      onChange={e => onChange(assignmentId, e.target.value)}
-      className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border cursor-pointer outline-none transition-colors ${styles[t] ?? styles.standard}`}
+      value={localType}
+      onChange={e => handleChange(e.target.value)}
+      className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border cursor-pointer outline-none transition-colors ${styles[localType] ?? styles.standard}`}
     >
       <option value="standard">Standard</option>
       <option value="volunteer">Volunteer</option>

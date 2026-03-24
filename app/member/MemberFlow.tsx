@@ -34,6 +34,11 @@ type Step =
   | 'vacate-select'
   | 'vacate-confirm'
   | 'vacate-success'
+  | 'move-from'
+  | 'move-type'
+  | 'move-select'
+  | 'move-confirm'
+  | 'move-success'
 
 interface Props {
   email: string
@@ -116,7 +121,7 @@ function MemberUnitCard({ unit, rowMap, takenSlots, claimType, onSelect }: {
                     ? <div className="text-xs font-medium text-zinc-500">Taken</div>
                     : isSelectable
                       ? <div className="text-xs font-semibold text-emerald-400">Available</div>
-                      : <div className="text-xs text-zinc-700 italic">Half shelf only</div>
+                      : <div className="text-xs text-zinc-700 italic">Full Shelf Only</div>
                   }
                 </div>
               </div>
@@ -243,6 +248,9 @@ export default function MemberFlow({ email, name, accountId }: Props) {
   const [error, setError] = useState('')
   const [loadingData, setLoadingData] = useState(false)
   const [claimedSlots, setClaimedSlots] = useState<string[]>([])
+  const [moveFromAssignment, setMoveFromAssignment] = useState<AssignmentRecord | null>(null)
+  const [moveClaimType, setMoveClaimType] = useState<'half' | 'full'>('half')
+  const [movedFrom, setMovedFrom] = useState('')
 
   useEffect(() => {
     if (!email) { router.replace('/'); return }
@@ -372,6 +380,34 @@ export default function MemberFlow({ email, name, accountId }: Props) {
     }
   }
 
+  async function handleMove() {
+    if (!moveFromAssignment || !selectedShelf) return
+    if (!/^\d{4}$/.test(pin)) { setError('PIN must be exactly 4 digits.'); return }
+    setSaving(true)
+    setError('')
+    try {
+      const res = await fetch('/api/member/move', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fromSlotId: moveFromAssignment.slot_id,
+          toSlotId: selectedShelf.slotId,
+          claimFull: selectedShelf.claimFull,
+          pin,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) { setError(data.error); return }
+      setMovedFrom(moveFromAssignment.slot_id)
+      setClaimedSlots([data.toSlotId, ...(data.mate ? [data.mate] : [])])
+      setStep('move-success')
+    } catch {
+      setError('Network error. Please try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   // ── Home ───────────────────────────────────────────────────────────────────
   if (step === 'home') {
     const hasShelf = myAssignments.length > 0
@@ -408,22 +444,48 @@ export default function MemberFlow({ email, name, accountId }: Props) {
             </button>
 
             {hasShelf && (
-              <button
-                onClick={() => setStep('vacate-select')}
-                className="w-full bg-zinc-900 border border-zinc-800 hover:border-rose-500/30 hover:bg-rose-500/5 rounded-2xl p-5 text-left transition-all group"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 group-hover:border-rose-500/30 flex items-center justify-center shrink-0 transition-colors">
-                    <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-rose-400">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
-                    </svg>
+              <>
+                <button
+                  onClick={() => {
+                    if (myAssignments.length === 1) {
+                      setMoveFromAssignment(myAssignments[0])
+                      loadShelves()
+                      setStep('move-type')
+                    } else {
+                      setStep('move-from')
+                    }
+                  }}
+                  className="w-full bg-zinc-900 border border-zinc-800 hover:border-violet-500/30 hover:bg-violet-500/5 rounded-2xl p-5 text-left transition-all group"
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="w-10 h-10 rounded-xl bg-violet-500/10 border border-violet-500/20 group-hover:border-violet-500/30 flex items-center justify-center shrink-0 transition-colors">
+                      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-violet-400">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div className="font-semibold text-zinc-100 text-sm group-hover:text-white transition-colors">Move My Shelf</div>
+                      <div className="text-xs text-zinc-600 mt-0.5">Switch to a different available shelf</div>
+                    </div>
                   </div>
-                  <div>
-                    <div className="font-semibold text-zinc-100 text-sm group-hover:text-white transition-colors">Vacate My Shelf</div>
-                    <div className="text-xs text-zinc-600 mt-0.5">Release a shelf you currently hold</div>
+                </button>
+                <button
+                  onClick={() => setStep('vacate-select')}
+                  className="w-full bg-zinc-900 border border-zinc-800 hover:border-rose-500/30 hover:bg-rose-500/5 rounded-2xl p-5 text-left transition-all group"
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 group-hover:border-rose-500/30 flex items-center justify-center shrink-0 transition-colors">
+                      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-rose-400">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div className="font-semibold text-zinc-100 text-sm group-hover:text-white transition-colors">Vacate My Shelf</div>
+                      <div className="text-xs text-zinc-600 mt-0.5">Release a shelf you currently hold</div>
+                    </div>
                   </div>
-                </div>
-              </button>
+                </button>
+              </>
             )}
           </div>
           <button onClick={() => router.push('/')} className="w-full mt-4 py-2 text-xs text-zinc-700 hover:text-zinc-500 transition-colors">
@@ -512,7 +574,7 @@ export default function MemberFlow({ email, name, accountId }: Props) {
           </div>
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">4-Digit PIN</label>
-            <p className="text-xs text-zinc-600">Use the last 4 digits of your phone number. You&apos;ll need this to vacate later.</p>
+            <p className="text-xs text-zinc-600">Choose any 4-digit PIN and remember it — you&apos;ll need it to vacate or move your shelf later.</p>
             <input
               type="tel" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required
               value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
@@ -651,6 +713,179 @@ export default function MemberFlow({ email, name, accountId }: Props) {
             <p className="text-zinc-400 text-sm mb-2">
               Shelf <span className="font-mono text-zinc-200 font-bold">{selectedAssignment?.slot_id}</span> has been released.
             </p>
+            <p className="text-xs text-zinc-600">A confirmation email has been sent to {email}.</p>
+          </div>
+          <button onClick={() => router.push('/')} className="w-full mt-4 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-sm transition-colors">
+            Done
+          </button>
+        </div>
+      </Screen>
+    )
+  }
+
+  // ── Move From (pick which shelf to move if multiple) ──────────────────────
+  if (step === 'move-from') {
+    return (
+      <Screen title="Which shelf are you moving?" onBack={reset}>
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-xl">
+          <div className="space-y-2">
+            {myAssignments.map(a => (
+              <button
+                key={a.id}
+                onClick={() => { setMoveFromAssignment(a); loadShelves(); setStep('move-type') }}
+                className="w-full bg-zinc-800 hover:bg-violet-500/10 border border-zinc-700 hover:border-violet-500/30 rounded-xl p-4 text-left transition-all group"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-bold text-zinc-200 group-hover:text-violet-300 transition-colors text-sm">{a.slot_id}</span>
+                  <span className="text-[10px] text-zinc-600 group-hover:text-violet-500 transition-colors">Select →</span>
+                </div>
+                <div className="text-xs text-zinc-600 mt-1">
+                  Claimed {new Date(a.claimed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      </Screen>
+    )
+  }
+
+  // ── Move Type (choose half or full) ────────────────────────────────────────
+  if (step === 'move-type') {
+    return (
+      <Screen title="Choose New Shelf Size" subtitle="What size shelf do you want to move to?" onBack={() => myAssignments.length === 1 ? reset() : setStep('move-from')}>
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-xl space-y-3">
+          {([
+            { type: 'half' as const, label: 'Half Shelf', desc: 'One side of a shelf row' },
+            { type: 'full' as const, label: 'Full Shelf', desc: 'Both sides of a row or a full-width shelf' },
+          ]).map(({ type, label, desc }) => (
+            <button
+              key={type}
+              onClick={() => { setMoveClaimType(type); setStep('move-select') }}
+              className="w-full bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 hover:border-violet-500/40 rounded-xl p-4 text-left transition-all group"
+            >
+              <div className="font-semibold text-zinc-100 text-sm group-hover:text-white mb-1">{label}</div>
+              <div className="text-xs text-zinc-500">{desc}</div>
+            </button>
+          ))}
+        </div>
+      </Screen>
+    )
+  }
+
+  // ── Move Select (pick new shelf) ───────────────────────────────────────────
+  if (step === 'move-select') {
+    // Exclude the shelf being moved from takenSlots so it shows as available
+    const moveFromSlot = moveFromAssignment?.slot_id
+    const moveTakenSlots = moveFromSlot
+      ? new Set([...takenSlots].filter(s => s !== moveFromSlot))
+      : takenSlots
+
+    let moveAvailableCount = 0
+    for (const rowMap of unitMap.values()) {
+      for (const rowShelves of rowMap.values()) {
+        const isFull = rowShelves.length === 1 && rowShelves[0].type === 'full'
+        if (moveClaimType === 'full') {
+          if (isFull && !moveTakenSlots.has(rowShelves[0].slot_id)) moveAvailableCount++
+          else if (!isFull && rowShelves.every(s => !moveTakenSlots.has(s.slot_id))) moveAvailableCount++
+        } else {
+          if (!isFull) moveAvailableCount += rowShelves.filter(s => !moveTakenSlots.has(s.slot_id)).length
+        }
+      }
+    }
+
+    return (
+      <Screen
+        title={`Select a ${moveClaimType === 'half' ? 'Half' : 'Full'} Shelf`}
+        subtitle={loadingData ? 'Loading…' : `${moveAvailableCount} available — tap a shelf to select`}
+        onBack={() => setStep('move-type')}
+        wide
+      >
+        {loadingData ? (
+          <div className="py-16 text-center text-zinc-600 text-sm">Loading shelves…</div>
+        ) : moveAvailableCount === 0 ? (
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center">
+            <p className="text-zinc-500 text-sm mb-3">No {moveClaimType} shelves available right now.</p>
+            <button onClick={() => setStep('move-type')} className="text-violet-400 hover:text-violet-300 text-xs transition-colors">
+              Try a different size
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {sortedUnits.map(unit => (
+              <MemberUnitCard
+                key={unit}
+                unit={unit}
+                rowMap={unitMap.get(unit)!}
+                takenSlots={moveTakenSlots}
+                claimType={moveClaimType}
+                onSelect={opt => { setSelectedShelf(opt); setStep('move-confirm') }}
+              />
+            ))}
+          </div>
+        )}
+      </Screen>
+    )
+  }
+
+  // ── Move Confirm ───────────────────────────────────────────────────────────
+  if (step === 'move-confirm') {
+    return (
+      <Screen title="Confirm Move" subtitle="This will vacate your current shelf" onBack={() => { setPin(''); setError(''); setStep('move-select') }}>
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-xl space-y-4">
+          <div className="bg-zinc-800 rounded-xl p-4 space-y-2">
+            <div className="flex justify-between items-center">
+              <span className="text-xs text-zinc-500 uppercase tracking-wider font-semibold">Moving from</span>
+              <span className="font-mono font-bold text-rose-400 text-sm">{moveFromAssignment?.slot_id}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-xs text-zinc-500 uppercase tracking-wider font-semibold">Moving to</span>
+              <span className="font-mono font-bold text-emerald-400 text-sm">{selectedShelf?.display}</span>
+            </div>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Confirm with your PIN</label>
+            <input
+              type="tel" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoFocus required
+              value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              placeholder="4-digit PIN" className={inputCls}
+            />
+          </div>
+          {error && <div className="bg-red-950/60 border border-red-800/50 text-red-300 rounded-xl px-4 py-3 text-xs">{error}</div>}
+          <button
+            onClick={handleMove}
+            disabled={saving || pin.length < 4}
+            className="w-full py-3 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white font-semibold text-sm transition-colors"
+          >
+            {saving ? 'Moving…' : 'Confirm Move'}
+          </button>
+        </div>
+      </Screen>
+    )
+  }
+
+  // ── Move Success ───────────────────────────────────────────────────────────
+  if (step === 'move-success') {
+    return (
+      <Screen title="Shelf Moved!">
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-xl">
+          <div className="text-center py-4">
+            <div className="w-14 h-14 rounded-full bg-violet-500/10 border border-violet-500/20 flex items-center justify-center mx-auto mb-4">
+              <svg width="26" height="26" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-violet-400">
+                <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+              </svg>
+            </div>
+            <p className="text-zinc-400 text-sm mb-1">
+              Vacated <span className="font-mono text-rose-400 font-bold">{movedFrom}</span>
+            </p>
+            <p className="text-zinc-400 text-sm mb-3">
+              Now assigned to
+            </p>
+            <div className="flex flex-wrap gap-2 justify-center mb-4">
+              {claimedSlots.map(s => (
+                <span key={s} className="font-mono font-bold text-violet-400 bg-violet-500/10 border border-violet-500/20 px-3 py-1.5 rounded-lg text-sm">{s}</span>
+              ))}
+            </div>
             <p className="text-xs text-zinc-600">A confirmation email has been sent to {email}.</p>
           </div>
           <button onClick={() => router.push('/')} className="w-full mt-4 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-sm transition-colors">
