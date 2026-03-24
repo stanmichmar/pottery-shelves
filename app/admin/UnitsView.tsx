@@ -8,11 +8,13 @@ interface Props {
   shelves: Shelf[]
   assignments: Assignment[]
   typeOverrides?: Record<string, string>
+  holdOverrides?: Record<string, boolean>
+  onHoldToggle?: (slotId: string, currentHold: boolean) => void
 }
 
 type RowConfig = { type: 'half' | 'full' }
 
-export default function UnitsView({ shelves, assignments, typeOverrides = {} }: Props) {
+export default function UnitsView({ shelves, assignments, typeOverrides = {}, holdOverrides = {}, onHoldToggle }: Props) {
   const router = useRouter()
   const [addingUnit, setAddingUnit] = useState(false)
   const [newUnitLetter, setNewUnitLetter] = useState('')
@@ -238,7 +240,7 @@ export default function UnitsView({ shelves, assignments, typeOverrides = {} }: 
                     return (
                       <div key={rowNum} className="flex gap-1.5 items-stretch">
                         <span className="text-[10px] font-mono text-zinc-700 w-5 text-right shrink-0 pt-2">{rowNum}</span>
-                        <ShelfCell shelf={shelf} assignment={currentMap.get(shelf.slot_id) ?? null} wide onSaved={handleLabelSaved} typeOverrides={typeOverrides} />
+                        <ShelfCell shelf={shelf} assignment={currentMap.get(shelf.slot_id) ?? null} wide onSaved={handleLabelSaved} typeOverrides={typeOverrides} holdOverrides={holdOverrides} onHoldToggle={onHoldToggle} />
                       </div>
                     )
                   }
@@ -248,7 +250,7 @@ export default function UnitsView({ shelves, assignments, typeOverrides = {} }: 
                     <div key={rowNum} className="flex gap-1.5 items-stretch">
                       <span className="text-[10px] font-mono text-zinc-700 w-5 text-right shrink-0 pt-2">{rowNum}</span>
                       {sortedHalves.map(shelf => (
-                        <ShelfCell key={shelf.slot_id} shelf={shelf} assignment={currentMap.get(shelf.slot_id) ?? null} onSaved={handleLabelSaved} typeOverrides={typeOverrides} />
+                        <ShelfCell key={shelf.slot_id} shelf={shelf} assignment={currentMap.get(shelf.slot_id) ?? null} onSaved={handleLabelSaved} typeOverrides={typeOverrides} holdOverrides={holdOverrides} onHoldToggle={onHoldToggle} />
                       ))}
                     </div>
                   )
@@ -376,17 +378,19 @@ export default function UnitsView({ shelves, assignments, typeOverrides = {} }: 
   )
 }
 
-function ShelfCell({ shelf, assignment, wide, onSaved, typeOverrides = {} }: {
-  shelf: Shelf; assignment: Assignment | null; wide?: boolean; onSaved: () => void; typeOverrides?: Record<string, string>
+function ShelfCell({ shelf, assignment, wide, onSaved, typeOverrides = {}, holdOverrides = {}, onHoldToggle }: {
+  shelf: Shelf; assignment: Assignment | null; wide?: boolean; onSaved: () => void
+  typeOverrides?: Record<string, string>
+  holdOverrides?: Record<string, boolean>
+  onHoldToggle?: (slotId: string, currentHold: boolean) => void
 }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const [saving, setSaving] = useState(false)
-  const [holdOverride, setHoldOverride] = useState<boolean | null>(null)
 
   const isTaken = !!assignment
   const canEdit = shelf.unit_type === 'ops'
-  const isOnHold = holdOverride ?? shelf.on_hold ?? false
+  const isOnHold = holdOverrides[shelf.slot_id] ?? shelf.on_hold ?? false
   const memberType = (assignment ? (typeOverrides[assignment.id] ?? assignment.member_type ?? 'standard') : 'standard') as 'standard' | 'volunteer' | 'comped'
 
   const statusColor =
@@ -412,16 +416,6 @@ function ShelfCell({ shelf, assignment, wide, onSaved, typeOverrides = {} }: {
     ? (shelf.label || null)
     : (isTaken ? assignment?.member_name : null)
 
-  async function toggleHold() {
-    const newHold = !isOnHold
-    setHoldOverride(newHold)
-    await fetch(`/api/admin/shelves/${encodeURIComponent(shelf.slot_id)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ on_hold: newHold }),
-    })
-    onSaved()
-  }
 
   function startEditing() {
     if (!canEdit) return
@@ -474,8 +468,8 @@ function ShelfCell({ shelf, assignment, wide, onSaved, typeOverrides = {} }: {
             : canEdit
               ? <span className="italic text-zinc-700 group-hover:text-zinc-500 transition-colors">Free</span>
               : isOnHold
-                ? <button onClick={toggleHold} title="Click to remove hold" className="text-xs font-semibold text-amber-400 hover:text-amber-300 transition-colors text-left">On Hold</button>
-                : <button onClick={toggleHold} title="Click to place on hold" className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-colors text-left">Available</button>
+                ? <button onClick={() => onHoldToggle?.(shelf.slot_id, isOnHold)} title="Click to remove hold" className="text-xs font-semibold text-amber-400 hover:text-amber-300 transition-colors text-left">On Hold</button>
+                : <button onClick={() => onHoldToggle?.(shelf.slot_id, isOnHold)} title="Click to place on hold" className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-colors text-left">Available</button>
           }
         </div>
       )}

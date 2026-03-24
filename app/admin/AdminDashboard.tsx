@@ -30,6 +30,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
   const [addMemberOpen, setAddMemberOpen] = useState(false)
   const [removeMemberOpen, setRemoveMemberOpen] = useState(false)
   const [typeOverrides, setTypeOverrides] = useState<Record<string, string>>({})
+  const [holdOverrides, setHoldOverrides] = useState<Record<string, boolean>>({})
 
   async function handleNotify(assignmentId: string) {
     setNotifying(prev => new Set(prev).add(assignmentId))
@@ -71,6 +72,17 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
         body: JSON.stringify({ field: 'member_type', value: newType }),
       })
     ))
+  }
+
+  async function handleHoldToggle(slotId: string, currentHold: boolean): Promise<void> {
+    if (!currentHold && !window.confirm(`Put shelf ${slotId} on hold? Members will not be able to select it.`)) return
+    setHoldOverrides(prev => ({ ...prev, [slotId]: !currentHold }))
+    await fetch(`/api/admin/shelves/${encodeURIComponent(slotId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ on_hold: !currentHold }),
+    })
+    router.refresh()
   }
 
   const currentMap = useMemo(() => {
@@ -531,7 +543,24 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
                         <td className="px-4 py-3 text-zinc-400 font-medium">{shelf.unit}</td>
                         <td className="px-4 py-3 font-mono font-bold text-zinc-100 text-xs tracking-wider">{shelfDisplay}</td>
                         <td className="px-4 py-3">
-                          <ShelfStatusPill taken={!!assignment} />
+                          {assignment ? (
+                            <ShelfStatusPill taken={true} />
+                          ) : (() => {
+                            const isOnHold = holdOverrides[shelf.slot_id] ?? shelf.on_hold ?? false
+                            return (
+                              <button
+                                onClick={() => handleHoldToggle(shelf.slot_id, isOnHold)}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold transition-colors ${
+                                  isOnHold
+                                    ? 'bg-amber-500/10 text-amber-400 hover:bg-amber-500/20'
+                                    : 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'
+                                }`}
+                              >
+                                <span className={`w-1.5 h-1.5 rounded-full ${isOnHold ? 'bg-amber-400' : 'bg-emerald-400'}`} />
+                                {isOnHold ? 'On Hold' : 'Free'}
+                              </button>
+                            )
+                          })()}
                         </td>
                         <td className="px-4 py-3">
                           <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
@@ -589,7 +618,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
             </div>
           </>
         )}
-        {tab === 'units' && <UnitsView shelves={shelves} assignments={assignments} typeOverrides={typeOverrides} />}
+        {tab === 'units' && <UnitsView shelves={shelves} assignments={assignments} typeOverrides={typeOverrides} holdOverrides={holdOverrides} onHoldToggle={handleHoldToggle} />}
         {tab === 'settings' && <SettingsView />}
 
       </div>
