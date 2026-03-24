@@ -171,7 +171,8 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
       (typeOverrides[a.id] ?? a.member_type ?? 'standard') === 'comped'
     ))
 
-    return { halfTaken, fullTaken, halfFree, halfOnHold, possibleFullFree, activeMembers, lapsedMembers, volunteerMembers, compedMembers }
+    const fullOnHold = fullShelves.filter(s => !currentMap.has(s.slot_id) && (holdOverrides[s.slot_id] ?? s.on_hold)).length
+    return { halfTaken, fullTaken, halfFree, halfOnHold, fullOnHold, possibleFullFree, activeMembers, lapsedMembers, volunteerMembers, compedMembers }
   }, [memberShelves, assignments, currentMap, typeOverrides, holdOverrides])
 
   const shelfMap = useMemo(() => {
@@ -366,15 +367,16 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
   }
 
   const statCards = [
-    { label: 'Half Shelves Taken',  value: stats.halfTaken,         accent: 'from-blue-500/20 to-transparent',     num: 'text-blue-400',    border: 'border-blue-500/30' },
-    { label: 'Full Shelves Taken',  value: stats.fullTaken,         accent: 'from-blue-500/20 to-transparent',     num: 'text-blue-400',    border: 'border-blue-500/30' },
-    { label: 'Half Shelves Free',   value: stats.halfFree,          accent: 'from-yellow-500/20 to-transparent',   num: 'text-yellow-400',  border: 'border-yellow-500/30' },
-    { label: 'Half Shelves On Hold', value: stats.halfOnHold,        accent: 'from-amber-500/20 to-transparent',    num: 'text-amber-400',   border: 'border-amber-500/30' },
-    { label: 'Full Shelves Free',   value: stats.possibleFullFree,  accent: 'from-yellow-500/20 to-transparent',   num: 'text-yellow-400',  border: 'border-yellow-500/30',  note: 'Adjacent free pairs' },
-    { label: 'Active Members',      value: stats.activeMembers,     accent: 'from-emerald-500/20 to-transparent',  num: 'text-emerald-400', border: 'border-emerald-500/30', note: 'Run audit to refresh' },
-    { label: 'Lapsed Members',      value: stats.lapsedMembers,     accent: 'from-red-500/20 to-transparent',      num: 'text-red-400',     border: 'border-red-500/30',     note: 'Run audit to refresh' },
-    { label: 'Volunteer Members',   value: stats.volunteerMembers,  accent: 'from-purple-500/20 to-transparent',   num: 'text-purple-400',  border: 'border-purple-500/30' },
-    { label: 'Comped Members',      value: stats.compedMembers,     accent: 'from-pink-500/20 to-transparent',     num: 'text-pink-400',    border: 'border-pink-500/30' },
+    { label: 'Half Taken',      value: stats.halfTaken,        accent: 'from-blue-500/20 to-transparent',     num: 'text-blue-400',    border: 'border-blue-500/30' },
+    { label: 'Full Taken',      value: stats.fullTaken,        accent: 'from-blue-500/20 to-transparent',     num: 'text-blue-400',    border: 'border-blue-500/30' },
+    { label: 'Half Free',       value: stats.halfFree,         accent: 'from-yellow-500/20 to-transparent',   num: 'text-yellow-400',  border: 'border-yellow-500/30' },
+    { label: 'Full Free',       value: stats.possibleFullFree, accent: 'from-yellow-500/20 to-transparent',   num: 'text-yellow-400',  border: 'border-yellow-500/30', note: 'Adjacent pairs' },
+    { label: 'Half On Hold',    value: stats.halfOnHold,       accent: 'from-amber-500/20 to-transparent',    num: 'text-amber-400',   border: 'border-amber-500/30' },
+    { label: 'Full On Hold',    value: stats.fullOnHold,       accent: 'from-amber-500/20 to-transparent',    num: 'text-amber-400',   border: 'border-amber-500/30' },
+    { label: 'Active Members',  value: stats.activeMembers,    accent: 'from-emerald-500/20 to-transparent',  num: 'text-emerald-400', border: 'border-emerald-500/30', note: 'Run audit to refresh' },
+    { label: 'Lapsed Members',  value: stats.lapsedMembers,    accent: 'from-red-500/20 to-transparent',      num: 'text-red-400',     border: 'border-red-500/30',     note: 'Run audit to refresh' },
+    { label: 'Volunteers',      value: stats.volunteerMembers, accent: 'from-purple-500/20 to-transparent',   num: 'text-purple-400',  border: 'border-purple-500/30' },
+    { label: 'Comped',          value: stats.compedMembers,    accent: 'from-pink-500/20 to-transparent',     num: 'text-pink-400',    border: 'border-pink-500/30' },
   ]
 
   const filterOptions: { key: FilterKey; label: string }[] = [
@@ -477,13 +479,13 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
         {tab === 'table' && (
           <>
             {/* Stats */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
+            <div className="grid grid-cols-5 gap-2 mb-6">
               {statCards.map(s => (
-                <div key={s.label} className={`relative bg-zinc-900 border ${s.border} rounded-xl p-4 overflow-hidden`}>
+                <div key={s.label} className={`relative bg-zinc-900 border ${s.border} rounded-xl p-3 overflow-hidden`}>
                   <div className={`absolute inset-0 bg-gradient-to-br ${s.accent} pointer-events-none`} />
-                  <div className={`relative text-4xl font-black ${s.num} leading-none mb-2`}>{s.value}</div>
-                  <div className="relative text-xs font-semibold text-zinc-400 leading-snug">{s.label}</div>
-                  {s.note && <div className="relative text-[10px] text-zinc-600 mt-1.5">{s.note}</div>}
+                  <div className={`relative text-3xl font-black ${s.num} leading-none mb-1.5`}>{s.value}</div>
+                  <div className="relative text-[10px] font-semibold text-zinc-400 leading-snug">{s.label}</div>
+                  {s.note && <div className="relative text-[9px] text-zinc-600 mt-1">{s.note}</div>}
                 </div>
               ))}
             </div>
