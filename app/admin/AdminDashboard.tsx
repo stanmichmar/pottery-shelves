@@ -63,10 +63,17 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
   const memberShelves = useMemo(() => shelves.filter(s => s.unit_type !== 'ops'), [shelves])
 
   const stats = useMemo(() => {
-    const halfShelves = memberShelves.filter(s => s.type === 'half')
-    const fullShelves = memberShelves.filter(s => s.type === 'full')
+    // Detect half vs full by slot_id pattern (L/R = half, F = full) as the
+    // reliable source — DB `type` column may be stale or inconsistently cased.
+    const isHalfSlot = (slotId: string) => /\.(L|R)$/i.test(slotId)
+    const isFullSlot = (slotId: string) => /\.F$/i.test(slotId)
+
+    const halfShelves = memberShelves.filter(s => isHalfSlot(s.slot_id))
+    const fullShelves = memberShelves.filter(s => isFullSlot(s.slot_id))
+
     const halfTaken = halfShelves.filter(s => currentMap.has(s.slot_id)).length
     const fullTaken = fullShelves.filter(s => currentMap.has(s.slot_id)).length
+
     const freeHalfSet = new Set(halfShelves.filter(s => !currentMap.has(s.slot_id)).map(s => s.slot_id))
     const halfFree = freeHalfSet.size
     const countedPairs = new Set<string>()
@@ -78,12 +85,20 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
         if (!countedPairs.has(key)) { countedPairs.add(key); possibleFullFree++ }
       }
     }
+
     const activeEmails = new Set(assignments.filter(a => a.neon_membership_status === 'Active').map(a => a.member_email))
     const lapsedEmails = new Set(assignments.filter(a => a.neon_membership_status === 'Lapsed').map(a => a.member_email))
-    const volunteerMembers = assignments.filter(a => (a.member_type ?? 'standard') === 'volunteer').length
-    const compedMembers = assignments.filter(a => (a.member_type ?? 'standard') === 'comped').length
+
+    // Merge typeOverrides so counters reflect in-session type changes
+    const volunteerMembers = assignments.filter(a =>
+      (typeOverrides[a.id] ?? a.member_type ?? 'standard') === 'volunteer'
+    ).length
+    const compedMembers = assignments.filter(a =>
+      (typeOverrides[a.id] ?? a.member_type ?? 'standard') === 'comped'
+    ).length
+
     return { halfTaken, fullTaken, halfFree, possibleFullFree, activeMembers: activeEmails.size, lapsedMembers: lapsedEmails.size, volunteerMembers, compedMembers }
-  }, [memberShelves, assignments, currentMap])
+  }, [memberShelves, assignments, currentMap, typeOverrides])
 
   const shelfMap = useMemo(() => {
     const m = new Map<string, Shelf>()
