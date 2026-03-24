@@ -29,6 +29,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
   const [notified, setNotified] = useState<Set<string>>(new Set())
   const [addMemberOpen, setAddMemberOpen] = useState(false)
   const [removeMemberOpen, setRemoveMemberOpen] = useState(false)
+  const [typeOverrides, setTypeOverrides] = useState<Record<string, string>>({})
 
   async function handleNotify(assignmentId: string) {
     setNotifying(prev => new Set(prev).add(assignmentId))
@@ -45,14 +46,12 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
   }
 
   async function handleMemberTypeChange(assignmentId: string, newType: string): Promise<void> {
+    setTypeOverrides(prev => ({ ...prev, [assignmentId]: newType }))
     await fetch(`/api/admin/assignments/${assignmentId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ field: 'member_type', value: newType }),
     })
-    // Intentionally no router.refresh() here — calling refresh unmounts/remounts
-    // the row component and resets the select back to the server value.
-    // The DB is updated; counters will reflect the change on next page load.
   }
 
   const currentMap = useMemo(() => {
@@ -502,7 +501,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
                           {assignment ? (
                             <MemberTypeSelect
                               assignmentId={assignment.id}
-                              memberType={(assignment.member_type ?? 'standard') as 'standard' | 'volunteer' | 'comped'}
+                              memberType={(typeOverrides[assignment.id] ?? assignment.member_type ?? 'standard') as 'standard' | 'volunteer' | 'comped'}
                               onChange={handleMemberTypeChange}
                             />
                           ) : <Dash />}
@@ -604,26 +603,18 @@ function MemberStatusPill({ status }: { status: string | null }) {
 function MemberTypeSelect({ assignmentId, memberType, onChange }: {
   assignmentId: string
   memberType: 'standard' | 'volunteer' | 'comped'
-  onChange: (id: string, type: string) => Promise<void>
+  onChange: (id: string, type: string) => void
 }) {
-  const [localType, setLocalType] = useState<string>(memberType ?? 'standard')
-
   const styles: Record<string, string> = {
     standard:  'bg-zinc-800 text-zinc-400 border-zinc-700 hover:border-zinc-500',
     volunteer: 'bg-purple-500/10 text-purple-400 border-purple-500/20 hover:border-purple-500/50',
     comped:    'bg-pink-500/10 text-pink-400 border-pink-500/20 hover:border-pink-500/50',
   }
-
-  async function handleChange(newType: string) {
-    setLocalType(newType)
-    await onChange(assignmentId, newType)
-  }
-
   return (
     <select
-      value={localType}
-      onChange={e => handleChange(e.target.value)}
-      className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border cursor-pointer outline-none transition-colors ${styles[localType] ?? styles.standard}`}
+      value={memberType}
+      onChange={e => onChange(assignmentId, e.target.value)}
+      className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border cursor-pointer outline-none transition-colors ${styles[memberType] ?? styles.standard}`}
     >
       <option value="standard">Standard</option>
       <option value="volunteer">Volunteer</option>
