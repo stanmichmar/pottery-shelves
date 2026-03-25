@@ -278,7 +278,8 @@ export default function MemberFlow({ email, name, accountId }: Props) {
   const [myAssignments, setMyAssignments] = useState<AssignmentRecord[]>([])
   const [selectedShelf, setSelectedShelf] = useState<ShelfOption | null>(null)
   const [selectedAssignment, setSelectedAssignment] = useState<AssignmentRecord | null>(null)
-  const [memberName, setMemberName] = useState(name)
+  const [firstName, setFirstName] = useState(() => name.split(' ')[0] ?? '')
+  const [lastName, setLastName] = useState(() => name.split(' ').slice(1).join(' '))
   const [pin, setPin] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -368,19 +369,22 @@ export default function MemberFlow({ email, name, accountId }: Props) {
     setSelectedAssignment(null)
     setClaimedSlots([])
     setVacatedSlots([])
-    setMemberName(name)
+    setFirstName(name.split(' ')[0] ?? '')
+    setLastName(name.split(' ').slice(1).join(' '))
   }
 
   async function handleClaim() {
     if (!selectedShelf) return
-    if (!memberName.trim()) { setError('Please enter your name.'); return }
+    if (!firstName.trim()) { setError('Please enter your first name.'); return }
+    if (!lastName.trim()) { setError('Please enter your last name.'); return }
     if (!/^\d{4}$/.test(pin)) { setError('PIN must be exactly 4 digits.'); return }
+    const memberName = `${firstName.trim()} ${lastName.trim()}`
     setSaving(true); setError('')
     try {
       const res = await fetch('/api/claim', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slotId: selectedShelf.slotId, name: memberName.trim(), email, phone_last4: pin, claimFull: selectedShelf.claimFull, neonAccountId: accountId || null }),
+        body: JSON.stringify({ slotId: selectedShelf.slotId, name: memberName, email, phone_last4: pin, claimFull: selectedShelf.claimFull, neonAccountId: accountId || null }),
       })
       const data = await res.json()
       if (!res.ok) { setError(data.error); return }
@@ -570,9 +574,19 @@ export default function MemberFlow({ email, name, accountId }: Props) {
             <span className="text-xs text-zinc-500 uppercase tracking-wider font-semibold">Selected Shelf</span>
             <span className="font-mono font-bold text-[#b24a9a] text-sm">{selectedShelf?.display}</span>
           </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Your Name</label>
-            <input type="text" required autoFocus value={memberName} onChange={e => setMemberName(e.target.value)} placeholder="Full name" className={inputCls} />
+          <div className="flex gap-3">
+            <div className="flex flex-col gap-1.5 flex-1">
+              <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">First Name</label>
+              <input type="text" required autoFocus value={firstName}
+                onChange={e => setFirstName(e.target.value.length === 1 ? e.target.value.toUpperCase() : e.target.value)}
+                placeholder="Jane" className={inputCls} />
+            </div>
+            <div className="flex flex-col gap-1.5 flex-1">
+              <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Last Name</label>
+              <input type="text" required value={lastName}
+                onChange={e => setLastName(e.target.value.length === 1 ? e.target.value.toUpperCase() : e.target.value)}
+                placeholder="Doe" className={inputCls} />
+            </div>
           </div>
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">4-Digit PIN</label>
@@ -580,7 +594,7 @@ export default function MemberFlow({ email, name, accountId }: Props) {
             <input type="tel" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="1234" className={inputCls} />
           </div>
           {error && <div className="bg-red-950/60 border border-red-800/50 text-red-300 rounded-xl px-4 py-3 text-xs">{error}</div>}
-          <button onClick={handleClaim} disabled={saving || pin.length < 4 || !memberName.trim()} className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-semibold text-sm transition-colors">
+          <button onClick={handleClaim} disabled={saving || pin.length < 4 || !firstName.trim() || !lastName.trim()} className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-semibold text-sm transition-colors">
             {saving ? 'Claiming…' : 'Claim Shelf'}
           </button>
         </div>

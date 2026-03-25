@@ -923,7 +923,8 @@ function AddMemberSection({ freeShelves, onClose, onSuccess }: {
   onSuccess: () => void
 }) {
   const [shelfType, setShelfType] = useState<'half' | 'full'>('half')
-  const [name, setName] = useState('')
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [memberType, setMemberType] = useState<'standard' | 'volunteer' | 'comped'>('standard')
@@ -965,16 +966,17 @@ function AddMemberSection({ freeShelves, onClose, onSuccess }: {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!chosenOption) return
+    const fullName = `${firstName.trim()} ${lastName.trim()}`
     const shelf = chosenOption.claimFull
       ? `${chosenOption.slotId.replace(/\.L$/i, '')} (Full)`
       : chosenOption.slotId
-    if (!window.confirm(`Add "${name}" to shelf ${shelf}?`)) return
+    if (!window.confirm(`Add "${fullName}" to shelf ${shelf}?`)) return
     setSaving(true); setError('')
     try {
       const res = await fetch('/api/admin/assign', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slotId: chosenOption.slotId, memberName: name, memberEmail: email, phoneLast4: phone, memberType, claimFull: chosenOption.claimFull }),
+        body: JSON.stringify({ slotId: chosenOption.slotId, memberName: fullName, memberEmail: email, phoneLast4: phone, memberType, claimFull: chosenOption.claimFull }),
       })
       const data = await res.json()
       if (!res.ok) { setError(data.error); return }
@@ -1011,8 +1013,15 @@ function AddMemberSection({ freeShelves, onClose, onSuccess }: {
           </select>
         )}
       </ModalField>
-      <ModalField label="Member Name">
-        <input type="text" required autoFocus value={name} onChange={e => setName(e.target.value)} className={modalInputCls('emerald')} placeholder="Full name" />
+      <ModalField label="First Name">
+        <input type="text" required autoFocus value={firstName}
+          onChange={e => setFirstName(e.target.value.length === 1 ? e.target.value.toUpperCase() : e.target.value)}
+          className={modalInputCls('emerald')} placeholder="Jane" />
+      </ModalField>
+      <ModalField label="Last Name">
+        <input type="text" required value={lastName}
+          onChange={e => setLastName(e.target.value.length === 1 ? e.target.value.toUpperCase() : e.target.value)}
+          className={modalInputCls('emerald')} placeholder="Doe" />
       </ModalField>
       <ModalField label="Email">
         <input type="email" required value={email} onChange={e => setEmail(e.target.value)} className={modalInputCls('emerald')} placeholder="member@example.com" />
