@@ -16,7 +16,10 @@ export async function POST(request: Request) {
   const db = supabaseAdmin()
   const now = new Date().toISOString()
 
-  // Ensure primary shelf is free
+  // Ensure primary shelf is free and not on hold
+  const { data: shelf } = await db.from('shelves').select('on_hold').eq('slot_id', slotId).maybeSingle()
+  if (shelf?.on_hold) return NextResponse.json({ error: 'Shelf is on hold.' }, { status: 409 })
+
   const { data: existing } = await db
     .from('current_assignments')
     .select('id')
@@ -30,6 +33,8 @@ export async function POST(request: Request) {
   if (claimFull) {
     const mate = mateOf(slotId)
     if (!mate) return NextResponse.json({ error: 'Cannot claim full shelf: slot is not a half-shelf.' }, { status: 400 })
+    const { data: mateShelf } = await db.from('shelves').select('on_hold').eq('slot_id', mate).maybeSingle()
+    if (mateShelf?.on_hold) return NextResponse.json({ error: 'Adjacent shelf is on hold.' }, { status: 409 })
     const { data: mateExisting } = await db
       .from('current_assignments')
       .select('id')

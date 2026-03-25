@@ -186,7 +186,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
     [memberShelves, currentMap]
   )
 
-  const freeShelves = useMemo(() => memberShelves.filter(s => !currentMap.has(s.slot_id)), [memberShelves, currentMap])
+  const freeShelves = useMemo(() => memberShelves.filter(s => !currentMap.has(s.slot_id) && !(holdOverrides[s.slot_id] ?? s.on_hold)), [memberShelves, currentMap, holdOverrides])
   const takenRows = useMemo(() => rows.filter(r => r.assignment !== null) as { shelf: Shelf; assignment: Assignment }[], [rows])
 
   const sortedRows = useMemo(() => {
