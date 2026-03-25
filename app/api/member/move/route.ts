@@ -105,7 +105,7 @@ export async function POST(req: NextRequest) {
 
   logChange({
     action: 'move',
-    actor: 'member',
+    actor: fromAssignment.member_email,
     slotId: slotsToAssign.join(', '),
     memberName: fromAssignment.member_name,
     memberEmail: fromAssignment.member_email,

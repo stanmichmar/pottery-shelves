@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
 
   logChange({
     action: 'assign',
-    actor: 'member',
+    actor: email.trim().toLowerCase(),
     slotId: rows.map(r => r.slot_id).join(', '),
     memberName: name,
     memberEmail: email,

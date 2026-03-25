@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
 
   logChange({
     action: 'remove',
-    actor: vacatedBy,
+    actor: isAdmin ? 'admin' : assignment.member_email,
     slotId: idsToVacate.length > 1 ? `${slotId} + ${mate}` : slotId,
     memberName: assignment.member_name,
     memberEmail: assignment.member_email,
