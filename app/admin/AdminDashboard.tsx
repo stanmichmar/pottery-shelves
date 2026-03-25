@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { mateOf } from '@/lib/utils'
 import type { Shelf, Assignment } from '@/lib/supabase'
@@ -773,17 +773,68 @@ function ModalOverlay({ children }: { children: React.ReactNode }) {
   )
 }
 
+function MemberCombobox({ entries, value, onChange }: {
+  entries: { key: string; label: string }[]
+  value: string
+  onChange: (key: string) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  const selected = entries.find(e => e.key === value)
+  const filtered = query.trim()
+    ? entries.filter(e => e.label.toLowerCase().includes(query.toLowerCase()))
+    : entries
+
+  useEffect(() => {
+    function handler(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false); setQuery('')
+      }
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [])
+
+  return (
+    <div ref={ref} className="relative">
+      <input
+        type="text"
+        value={open ? query : (selected?.label ?? '')}
+        placeholder="Search members…"
+        onFocus={() => { setOpen(true); setQuery('') }}
+        onChange={e => setQuery(e.target.value)}
+        className={modalSelectCls + ' cursor-text'}
+      />
+      {open && (
+        <div className="absolute z-50 w-full mt-1 bg-zinc-800 border border-zinc-700 rounded-xl shadow-xl max-h-48 overflow-y-auto">
+          {filtered.length === 0
+            ? <p className="px-3 py-2 text-xs text-zinc-500">No matches</p>
+            : filtered.map(e => (
+              <button key={e.key} onMouseDown={() => { onChange(e.key); setOpen(false); setQuery('') }}
+                className={`w-full text-left px-3 py-2 text-sm transition-colors hover:bg-zinc-700 ${e.key === value ? 'text-violet-400' : 'text-zinc-200'}`}>
+                {e.label}
+              </button>
+            ))
+          }
+        </div>
+      )}
+    </div>
+  )
+}
+
 function ManageMembersModal({ freeShelves, takenRows, onClose, onSuccess }: {
   freeShelves: Shelf[]
   takenRows: { shelf: Shelf; assignment: Assignment }[]
   onClose: () => void
   onSuccess: () => void
 }) {
-  const [tab, setTab] = useState<'add' | 'remove' | 'move'>('add')
+  const [tab, setTab] = useState<'add' | 'move' | 'remove'>('add')
   const tabs = [
-    { key: 'add' as const,    label: 'Add Member' },
-    { key: 'remove' as const, label: 'Remove Member' },
-    { key: 'move' as const,   label: 'Move Member' },
+    { key: 'add' as const,    label: 'Add Member',    activeClass: 'bg-emerald-600' },
+    { key: 'move' as const,   label: 'Move Member',   activeClass: 'bg-blue-600' },
+    { key: 'remove' as const, label: 'Remove Member', activeClass: 'bg-rose-600' },
   ]
   return (
     <ModalOverlay>
@@ -804,7 +855,7 @@ function ManageMembersModal({ freeShelves, takenRows, onClose, onSuccess }: {
               key={t.key}
               onClick={() => setTab(t.key)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                tab === t.key ? 'bg-violet-600 text-white' : 'text-zinc-500 hover:text-zinc-300 bg-zinc-800'
+                tab === t.key ? `${t.activeClass} text-white` : 'text-zinc-500 hover:text-zinc-300 bg-zinc-800'
               }`}
             >
               {t.label}
@@ -947,20 +998,34 @@ function RemoveMemberSection({ takenRows, onClose, onSuccess }: {
   onClose: () => void
   onSuccess: () => void
 }) {
-  const [selectedId, setSelectedId] = useState(takenRows[0]?.assignment.id ?? '')
+  const memberEntries = useMemo(() => {
+    const byKey = new Map<string, { key: string; name: string; ids: string[]; slots: string[]; email: string; since: string }>()
+    for (const { shelf, assignment } of takenRows) {
+      const key = (assignment.member_email || assignment.member_name).toLowerCase()
+      if (!byKey.has(key)) byKey.set(key, { key, name: assignment.member_name, ids: [], slots: [], email: assignment.member_email, since: assignment.claimed_at })
+      const entry = byKey.get(key)!
+      entry.ids.push(assignment.id)
+      entry.slots.push(shelf.slot_id)
+    }
+    return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name))
+  }, [takenRows])
+
+  const [memberKey, setMemberKey] = useState(memberEntries[0]?.key ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
-  const selected = takenRows.find(r => r.assignment.id === selectedId)
+  const selected = useMemo(() => memberEntries.find(e => e.key === memberKey), [memberEntries, memberKey])
+  const comboEntries = useMemo(() => memberEntries.map(e => ({ key: e.key, label: e.name })), [memberEntries])
 
   async function handleRemove() {
-    if (!selectedId) return
-    setSaving(true)
-    setError('')
+    if (!selected) return
+    setSaving(true); setError('')
     try {
-      const res = await fetch(`/api/admin/assignments/${selectedId}/vacate`, { method: 'POST' })
-      const data = await res.json()
-      if (!res.ok) { setError(data.error); return }
+      for (const id of selected.ids) {
+        const res = await fetch(`/api/admin/assignments/${id}/vacate`, { method: 'POST' })
+        const data = await res.json()
+        if (!res.ok) { setError(data.error); return }
+      }
       onSuccess()
     } catch {
       setError('Network error.')
@@ -975,21 +1040,15 @@ function RemoveMemberSection({ takenRows, onClose, onSuccess }: {
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-zinc-500 text-sm">Vacate a shelf and remove its assignment.</p>
-      <ModalField label="Shelf">
-        <select value={selectedId} onChange={e => setSelectedId(e.target.value)} className={modalSelectCls}>
-          {takenRows.map(r => (
-            <option key={r.assignment.id} value={r.assignment.id}>
-              {r.shelf.slot_id} — {r.assignment.member_name}
-            </option>
-          ))}
-        </select>
+      <p className="text-zinc-500 text-sm">Vacate a member&apos;s shelf and remove their assignment.</p>
+      <ModalField label="Member">
+        <MemberCombobox entries={comboEntries} value={memberKey} onChange={setMemberKey} />
       </ModalField>
       {selected && (
         <div className="bg-zinc-800/60 border border-zinc-700/50 rounded-xl p-3 space-y-1.5">
-          <div className="flex gap-3"><span className="text-zinc-600 w-12 shrink-0 text-xs">Member</span><span className="text-zinc-300 text-xs">{selected.assignment.member_name}</span></div>
-          <div className="flex gap-3"><span className="text-zinc-600 w-12 shrink-0 text-xs">Email</span><span className="text-zinc-400 text-xs">{selected.assignment.member_email}</span></div>
-          <div className="flex gap-3"><span className="text-zinc-600 w-12 shrink-0 text-xs">Since</span><span className="text-zinc-500 text-xs">{new Date(selected.assignment.claimed_at).toLocaleDateString('en-US')}</span></div>
+          <div className="flex gap-3"><span className="text-zinc-600 w-12 shrink-0 text-xs">Shelf</span><span className="text-zinc-300 text-xs font-mono">{selected.slots.join(', ')}</span></div>
+          <div className="flex gap-3"><span className="text-zinc-600 w-12 shrink-0 text-xs">Email</span><span className="text-zinc-400 text-xs">{selected.email}</span></div>
+          <div className="flex gap-3"><span className="text-zinc-600 w-12 shrink-0 text-xs">Since</span><span className="text-zinc-500 text-xs">{new Date(selected.since).toLocaleDateString('en-US')}</span></div>
         </div>
       )}
       {error && <div className="text-xs text-red-400 bg-red-950/40 border border-red-800/40 rounded-lg px-3 py-2">{error}</div>}
@@ -1114,9 +1173,7 @@ function MoveMemberSection({ freeShelves, takenRows, onClose, onSuccess }: {
     <div className="flex flex-col gap-4">
       <p className="text-zinc-500 text-sm">Move a member&apos;s shelf to a different available shelf.</p>
       <ModalField label="Member">
-        <select value={memberKey} onChange={e => setMemberKey(e.target.value)} className={modalSelectCls}>
-          {memberEntries.map(e => <option key={e.key} value={e.key}>{e.name}</option>)}
-        </select>
+        <MemberCombobox entries={memberEntries.map(e => ({ key: e.key, label: e.name }))} value={memberKey} onChange={setMemberKey} />
       </ModalField>
       {selectedMember && (
         <div className="bg-zinc-800/60 border border-zinc-700/50 rounded-xl p-3">
