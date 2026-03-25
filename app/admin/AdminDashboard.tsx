@@ -1271,7 +1271,7 @@ function MoveMemberSection({ freeShelves, takenRows, onClose, onSuccess }: {
       <div className="flex gap-2 pt-1">
         <button onClick={onClose} className="flex-1 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium text-sm transition-colors">Cancel</button>
         <button onClick={handleMove} disabled={saving || !toSlotId || destShelves.length === 0}
-          className="flex-1 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white font-medium text-sm transition-colors">
+          className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white font-medium text-sm transition-colors">
           {saving ? 'Moving…' : 'Move Member'}
         </button>
       </div>
