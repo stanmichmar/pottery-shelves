@@ -25,6 +25,13 @@ interface ShelfOption {
   claimFull: boolean
 }
 
+interface AssignmentGroup {
+  label: string
+  sublabel: string
+  representative: AssignmentRecord
+  isPair: boolean
+}
+
 type Step =
   | 'home'
   | 'claim-type'
@@ -47,6 +54,40 @@ interface Props {
 }
 
 const inputCls = 'w-full px-4 py-3 bg-zinc-800 border border-zinc-700 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 rounded-xl text-zinc-100 placeholder-zinc-600 outline-none text-sm transition'
+
+function clientMateOf(slotId: string): string | null {
+  const parts = slotId.split('.')
+  if (parts.length < 3) return null
+  const side = parts[2].toUpperCase()
+  if (side !== 'L' && side !== 'R') return null
+  return `${parts[0]}.${parts[1]}.${side === 'L' ? 'R' : 'L'}`
+}
+
+function groupAssignments(assignments: AssignmentRecord[]): AssignmentGroup[] {
+  const seenIds = new Set<string>()
+  const groups: AssignmentGroup[] = []
+  for (const a of assignments) {
+    if (seenIds.has(a.id)) continue
+    seenIds.add(a.id)
+    const mateSlotId = clientMateOf(a.slot_id)
+    const mate = mateSlotId
+      ? assignments.find(b => b.slot_id === mateSlotId && b.member_email === a.member_email)
+      : null
+    if (mate && !seenIds.has(mate.id)) {
+      seenIds.add(mate.id)
+      const parts = a.slot_id.split('.')
+      groups.push({
+        label: `${parts[0]}.${parts[1]} — Full Shelf`,
+        sublabel: `${a.slot_id} + ${mate.slot_id}`,
+        representative: a,
+        isPair: true,
+      })
+    } else {
+      groups.push({ label: a.slot_id, sublabel: 'Half Shelf', representative: a, isPair: false })
+    }
+  }
+  return groups
+}
 
 // ── Shelf cell inside the member unit card ────────────────────────────────────
 function MemberShelfCell({ slotId, isTaken, isSelectable }: {
@@ -83,7 +124,6 @@ function MemberUnitCard({ unit, rowMap, takenSlots, claimType, onSelect }: {
 
   return (
     <div className="bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
-      {/* Card header */}
       <div className="flex items-center gap-2.5 px-4 py-3 border-b border-zinc-800">
         <div className="w-8 h-8 rounded-lg bg-violet-500/10 border border-violet-500/20 flex items-center justify-center font-black text-violet-400 text-sm">
           {unit}
@@ -92,8 +132,6 @@ function MemberUnitCard({ unit, rowMap, takenSlots, claimType, onSelect }: {
         <span className="text-xs text-zinc-600">{sortedRows.length} rows</span>
         <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">Members</span>
       </div>
-
-      {/* Rows */}
       <div className="p-3 flex flex-col gap-1.5">
         {sortedRows.map(rowNum => {
           const rowShelves = rowMap.get(rowNum)!
@@ -121,19 +159,17 @@ function MemberUnitCard({ unit, rowMap, takenSlots, claimType, onSelect }: {
                     ? <div className="text-xs font-medium text-zinc-500">Taken</div>
                     : isSelectable
                       ? <div className="text-xs font-semibold text-emerald-400">Available</div>
-                      : <div className="text-xs text-zinc-700 italic">Full Shelf Only</div>
+                      : <div className="text-xs text-zinc-700 italic">Half shelf only</div>
                   }
                 </div>
               </div>
             )
           }
 
-          // Half-shelf pair
           const sorted = [...rowShelves].sort((a, b) => a.slot_id.localeCompare(b.slot_id))
           const bothFree = sorted.every(s => !takenSlots.has(s.slot_id))
 
           if (claimType === 'full') {
-            // Whole row is one selectable unit only if both halves are free
             const isSelectable = bothFree
             const opt: ShelfOption = {
               slotId: sorted[0].slot_id,
@@ -172,17 +208,15 @@ function MemberUnitCard({ unit, rowMap, takenSlots, claimType, onSelect }: {
             )
           }
 
-          // Half mode — each shelf individually selectable
           return (
             <div key={rowNum} className="flex gap-1.5 items-stretch">
               <span className="text-[10px] font-mono text-zinc-700 w-5 text-right shrink-0 pt-2">{rowNum}</span>
               {sorted.map(shelf => {
                 const isTaken = takenSlots.has(shelf.slot_id)
-                const isSelectable = !isTaken
                 return (
                   <div
                     key={shelf.slot_id}
-                    onClick={isSelectable ? () => onSelect({ slotId: shelf.slot_id, display: shelf.slot_id, unit, claimFull: false }) : undefined}
+                    onClick={!isTaken ? () => onSelect({ slotId: shelf.slot_id, display: shelf.slot_id, unit, claimFull: false }) : undefined}
                     className={`flex-1 rounded-lg px-2.5 py-2 border min-w-0 transition-all ${
                       isTaken
                         ? 'bg-zinc-800/70 border-zinc-700/60'
@@ -205,7 +239,7 @@ function MemberUnitCard({ unit, rowMap, takenSlots, claimType, onSelect }: {
   )
 }
 
-// ── Shared screen wrapper (must be outside MemberFlow to avoid remounts) ──────
+// ── Shared screen wrapper ──────────────────────────────────────────────────────
 function Screen({ title, subtitle, onBack, wide, children }: {
   title: string; subtitle?: string; onBack?: () => void; wide?: boolean; children: React.ReactNode
 }) {
@@ -248,13 +282,13 @@ export default function MemberFlow({ email, name, accountId }: Props) {
   const [error, setError] = useState('')
   const [loadingData, setLoadingData] = useState(false)
   const [claimedSlots, setClaimedSlots] = useState<string[]>([])
+  const [vacatedSlots, setVacatedSlots] = useState<string[]>([])
   const [moveFromAssignment, setMoveFromAssignment] = useState<AssignmentRecord | null>(null)
   const [moveClaimType, setMoveClaimType] = useState<'half' | 'full'>('half')
   const [movedFrom, setMovedFrom] = useState('')
 
   useEffect(() => {
     if (!email) { router.replace('/'); return }
-    // Load assignments on mount to know if member already has a shelf
     fetch(`/api/member/assignments?email=${encodeURIComponent(email)}`)
       .then(r => r.json())
       .then(data => { if (Array.isArray(data)) setMyAssignments(data) })
@@ -273,6 +307,7 @@ export default function MemberFlow({ email, name, accountId }: Props) {
     }
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   async function loadMyAssignments() {
     setLoadingData(true)
     try {
@@ -284,7 +319,6 @@ export default function MemberFlow({ email, name, accountId }: Props) {
     }
   }
 
-  // Group member shelves into unit → row → shelves map
   const unitMap = useMemo(() => {
     const units = new Map<string, Map<string, ShelfRecord[]>>()
     for (const shelf of shelves) {
@@ -302,7 +336,8 @@ export default function MemberFlow({ email, name, accountId }: Props) {
 
   const sortedUnits = useMemo(() => [...unitMap.keys()].sort(), [unitMap])
 
-  // Count available options for the current claim type
+  const myGroups = useMemo(() => groupAssignments(myAssignments), [myAssignments])
+
   const availableCount = useMemo(() => {
     let count = 0
     for (const rowMap of unitMap.values()) {
@@ -326,6 +361,7 @@ export default function MemberFlow({ email, name, accountId }: Props) {
     setSelectedShelf(null)
     setSelectedAssignment(null)
     setClaimedSlots([])
+    setVacatedSlots([])
     setMemberName(name)
   }
 
@@ -333,37 +369,25 @@ export default function MemberFlow({ email, name, accountId }: Props) {
     if (!selectedShelf) return
     if (!memberName.trim()) { setError('Please enter your name.'); return }
     if (!/^\d{4}$/.test(pin)) { setError('PIN must be exactly 4 digits.'); return }
-    setSaving(true)
-    setError('')
+    setSaving(true); setError('')
     try {
       const res = await fetch('/api/claim', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          slotId: selectedShelf.slotId,
-          name: memberName.trim(),
-          email,
-          phone_last4: pin,
-          claimFull: selectedShelf.claimFull,
-          neonAccountId: accountId || null,
-        }),
+        body: JSON.stringify({ slotId: selectedShelf.slotId, name: memberName.trim(), email, phone_last4: pin, claimFull: selectedShelf.claimFull, neonAccountId: accountId || null }),
       })
       const data = await res.json()
       if (!res.ok) { setError(data.error); return }
       setClaimedSlots([data.slotId, ...(data.mate ? [data.mate] : [])])
       setStep('claim-success')
-    } catch {
-      setError('Network error. Please try again.')
-    } finally {
-      setSaving(false)
-    }
+    } catch { setError('Network error. Please try again.') }
+    finally { setSaving(false) }
   }
 
   async function handleVacate() {
     if (!selectedAssignment) return
     if (!/^\d{4}$/.test(pin)) { setError('PIN must be exactly 4 digits.'); return }
-    setSaving(true)
-    setError('')
+    setSaving(true); setError('')
     try {
       const res = await fetch('/api/vacate', {
         method: 'POST',
@@ -372,40 +396,29 @@ export default function MemberFlow({ email, name, accountId }: Props) {
       })
       const data = await res.json()
       if (!res.ok) { setError(data.error); return }
+      setVacatedSlots([data.slotId, ...(data.mate ? [data.mate] : [])])
       setStep('vacate-success')
-    } catch {
-      setError('Network error. Please try again.')
-    } finally {
-      setSaving(false)
-    }
+    } catch { setError('Network error. Please try again.') }
+    finally { setSaving(false) }
   }
 
   async function handleMove() {
     if (!moveFromAssignment || !selectedShelf) return
     if (!/^\d{4}$/.test(pin)) { setError('PIN must be exactly 4 digits.'); return }
-    setSaving(true)
-    setError('')
+    setSaving(true); setError('')
     try {
       const res = await fetch('/api/member/move', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fromSlotId: moveFromAssignment.slot_id,
-          toSlotId: selectedShelf.slotId,
-          claimFull: selectedShelf.claimFull,
-          pin,
-        }),
+        body: JSON.stringify({ fromSlotId: moveFromAssignment.slot_id, toSlotId: selectedShelf.slotId, claimFull: selectedShelf.claimFull, pin }),
       })
       const data = await res.json()
       if (!res.ok) { setError(data.error); return }
       setMovedFrom(moveFromAssignment.slot_id)
       setClaimedSlots([data.toSlotId, ...(data.mate ? [data.mate] : [])])
       setStep('move-success')
-    } catch {
-      setError('Network error. Please try again.')
-    } finally {
-      setSaving(false)
-    }
+    } catch { setError('Network error. Please try again.') }
+    finally { setSaving(false) }
   }
 
   // ── Home ───────────────────────────────────────────────────────────────────
@@ -420,48 +433,35 @@ export default function MemberFlow({ email, name, accountId }: Props) {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M3 7.5h18M3 12h18M3 16.5h18" />
               </svg>
             </div>
-            <p className="text-zinc-500 text-xs uppercase tracking-wider font-semibold mb-1">
-              {hasShelf ? 'Welcome back' : 'Welcome'}
-            </p>
+            <p className="text-zinc-500 text-xs uppercase tracking-wider font-semibold mb-1">{hasShelf ? 'Welcome back' : 'Welcome'}</p>
             <h1 className="text-xl font-bold text-zinc-100">{hasShelf ? (name || email) : email}</h1>
           </div>
           <div className="space-y-3">
-            <button
-              onClick={() => { loadShelves(); setStep('claim-type') }}
-              className="w-full bg-zinc-900 border border-zinc-800 hover:border-violet-500/40 hover:bg-violet-500/5 rounded-2xl p-5 text-left transition-all group"
-            >
-              <div className="flex items-center gap-4">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 group-hover:border-emerald-500/40 flex items-center justify-center shrink-0 transition-colors">
-                  <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-emerald-400">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                  </svg>
+            {!hasShelf && (
+              <button onClick={() => { loadShelves(); setStep('claim-type') }} className="w-full bg-zinc-900 border border-zinc-800 hover:border-violet-500/40 hover:bg-violet-500/5 rounded-2xl p-5 text-left transition-all group">
+                <div className="flex items-center gap-4">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 group-hover:border-emerald-500/40 flex items-center justify-center shrink-0 transition-colors">
+                    <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-emerald-400"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                  </div>
+                  <div>
+                    <div className="font-semibold text-zinc-100 text-sm group-hover:text-white transition-colors">Claim a Shelf</div>
+                    <div className="text-xs text-zinc-600 mt-0.5">Reserve a half or full shelf</div>
+                  </div>
                 </div>
-                <div>
-                  <div className="font-semibold text-zinc-100 text-sm group-hover:text-white transition-colors">Claim a Shelf</div>
-                  <div className="text-xs text-zinc-600 mt-0.5">Reserve a half or full shelf</div>
-                </div>
-              </div>
-            </button>
-
+              </button>
+            )}
             {hasShelf && (
               <>
                 <button
                   onClick={() => {
-                    if (myAssignments.length === 1) {
-                      setMoveFromAssignment(myAssignments[0])
-                      loadShelves()
-                      setStep('move-type')
-                    } else {
-                      setStep('move-from')
-                    }
+                    if (myGroups.length === 1) { setMoveFromAssignment(myGroups[0].representative); loadShelves(); setStep('move-type') }
+                    else { setStep('move-from') }
                   }}
                   className="w-full bg-zinc-900 border border-zinc-800 hover:border-violet-500/30 hover:bg-violet-500/5 rounded-2xl p-5 text-left transition-all group"
                 >
                   <div className="flex items-center gap-4">
                     <div className="w-10 h-10 rounded-xl bg-violet-500/10 border border-violet-500/20 group-hover:border-violet-500/30 flex items-center justify-center shrink-0 transition-colors">
-                      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-violet-400">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
-                      </svg>
+                      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-violet-400"><path strokeLinecap="round" strokeLinejoin="round" d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" /></svg>
                     </div>
                     <div>
                       <div className="font-semibold text-zinc-100 text-sm group-hover:text-white transition-colors">Move My Shelf</div>
@@ -469,15 +469,10 @@ export default function MemberFlow({ email, name, accountId }: Props) {
                     </div>
                   </div>
                 </button>
-                <button
-                  onClick={() => setStep('vacate-select')}
-                  className="w-full bg-zinc-900 border border-zinc-800 hover:border-rose-500/30 hover:bg-rose-500/5 rounded-2xl p-5 text-left transition-all group"
-                >
+                <button onClick={() => setStep('vacate-select')} className="w-full bg-zinc-900 border border-zinc-800 hover:border-rose-500/30 hover:bg-rose-500/5 rounded-2xl p-5 text-left transition-all group">
                   <div className="flex items-center gap-4">
                     <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 group-hover:border-rose-500/30 flex items-center justify-center shrink-0 transition-colors">
-                      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-rose-400">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
-                      </svg>
+                      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-rose-400"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
                     </div>
                     <div>
                       <div className="font-semibold text-zinc-100 text-sm group-hover:text-white transition-colors">Vacate My Shelf</div>
@@ -488,9 +483,7 @@ export default function MemberFlow({ email, name, accountId }: Props) {
               </>
             )}
           </div>
-          <button onClick={() => router.push('/')} className="w-full mt-4 py-2 text-xs text-zinc-700 hover:text-zinc-500 transition-colors">
-            Not you? Back to login
-          </button>
+          <button onClick={() => router.push('/')} className="w-full mt-4 py-2 text-xs text-zinc-700 hover:text-zinc-500 transition-colors">Not you? Back to login</button>
         </div>
       </div>
     )
@@ -501,15 +494,8 @@ export default function MemberFlow({ email, name, accountId }: Props) {
     return (
       <Screen title="Choose Shelf Size" subtitle="Select the type of shelf you need" onBack={reset}>
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-xl space-y-3">
-          {([
-            { type: 'half' as const, label: 'Half Shelf', desc: 'One side of a shelf row' },
-            { type: 'full' as const, label: 'Full Shelf', desc: 'Both sides of a row or a full-width shelf' },
-          ]).map(({ type, label, desc }) => (
-            <button
-              key={type}
-              onClick={() => { setClaimType(type); setStep('claim-select') }}
-              className="w-full bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 hover:border-violet-500/40 rounded-xl p-4 text-left transition-all group"
-            >
+          {([{ type: 'half' as const, label: 'Half Shelf', desc: 'One side of a shelf row' }, { type: 'full' as const, label: 'Full Shelf', desc: 'Both sides of a row or a full-width shelf' }]).map(({ type, label, desc }) => (
+            <button key={type} onClick={() => { setClaimType(type); setStep('claim-select') }} className="w-full bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 hover:border-violet-500/40 rounded-xl p-4 text-left transition-all group">
               <div className="font-semibold text-zinc-100 text-sm group-hover:text-white mb-1">{label}</div>
               <div className="text-xs text-zinc-500">{desc}</div>
             </button>
@@ -522,35 +508,18 @@ export default function MemberFlow({ email, name, accountId }: Props) {
   // ── Claim Select ───────────────────────────────────────────────────────────
   if (step === 'claim-select') {
     return (
-      <Screen
-        title={`Select a ${claimType === 'half' ? 'Half' : 'Full'} Shelf`}
-        subtitle={loadingData ? 'Loading…' : `${availableCount} available — tap a shelf to select`}
-        onBack={() => setStep('claim-type')}
-        wide
-      >
-        {loadingData ? (
-          <div className="py-16 text-center text-zinc-600 text-sm">Loading shelves…</div>
-        ) : availableCount === 0 ? (
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center">
-            <p className="text-zinc-500 text-sm mb-3">No {claimType} shelves available right now.</p>
-            <button onClick={() => setStep('claim-type')} className="text-violet-400 hover:text-violet-300 text-xs transition-colors">
-              Try a different size
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {sortedUnits.map(unit => (
-              <MemberUnitCard
-                key={unit}
-                unit={unit}
-                rowMap={unitMap.get(unit)!}
-                takenSlots={takenSlots}
-                claimType={claimType}
-                onSelect={opt => { setSelectedShelf(opt); setStep('claim-form') }}
-              />
-            ))}
-          </div>
-        )}
+      <Screen title={`Select a ${claimType === 'half' ? 'Half' : 'Full'} Shelf`} subtitle={loadingData ? 'Loading…' : `${availableCount} available — tap a shelf to select`} onBack={() => setStep('claim-type')} wide>
+        {loadingData ? <div className="py-16 text-center text-zinc-600 text-sm">Loading shelves…</div>
+          : availableCount === 0 ? (
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center">
+              <p className="text-zinc-500 text-sm mb-3">No {claimType} shelves available right now.</p>
+              <button onClick={() => setStep('claim-type')} className="text-violet-400 hover:text-violet-300 text-xs transition-colors">Try a different size</button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {sortedUnits.map(unit => <MemberUnitCard key={unit} unit={unit} rowMap={unitMap.get(unit)!} takenSlots={takenSlots} claimType={claimType} onSelect={opt => { setSelectedShelf(opt); setStep('claim-form') }} />)}
+            </div>
+          )}
       </Screen>
     )
   }
@@ -566,27 +535,15 @@ export default function MemberFlow({ email, name, accountId }: Props) {
           </div>
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Your Name</label>
-            <input
-              type="text" required autoFocus
-              value={memberName} onChange={e => setMemberName(e.target.value)}
-              placeholder="Full name" className={inputCls}
-            />
+            <input type="text" required autoFocus value={memberName} onChange={e => setMemberName(e.target.value)} placeholder="Full name" className={inputCls} />
           </div>
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">4-Digit PIN</label>
             <p className="text-xs text-zinc-600">Choose any 4-digit PIN and remember it — you&apos;ll need it to vacate or move your shelf later.</p>
-            <input
-              type="tel" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required
-              value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              placeholder="1234" className={inputCls}
-            />
+            <input type="tel" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="1234" className={inputCls} />
           </div>
           {error && <div className="bg-red-950/60 border border-red-800/50 text-red-300 rounded-xl px-4 py-3 text-xs">{error}</div>}
-          <button
-            onClick={handleClaim}
-            disabled={saving || pin.length < 4 || !memberName.trim()}
-            className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-semibold text-sm transition-colors"
-          >
+          <button onClick={handleClaim} disabled={saving || pin.length < 4 || !memberName.trim()} className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-semibold text-sm transition-colors">
             {saving ? 'Claiming…' : 'Claim Shelf'}
           </button>
         </div>
@@ -601,21 +558,15 @@ export default function MemberFlow({ email, name, accountId }: Props) {
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-xl">
           <div className="text-center py-4">
             <div className="w-14 h-14 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mx-auto mb-4">
-              <svg width="26" height="26" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-emerald-400">
-                <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-              </svg>
+              <svg width="26" height="26" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-emerald-400"><path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
             </div>
             <p className="text-zinc-400 text-sm mb-3">You&apos;ve been assigned</p>
             <div className="flex flex-wrap gap-2 justify-center mb-4">
-              {claimedSlots.map(s => (
-                <span key={s} className="font-mono font-bold text-violet-400 bg-violet-500/10 border border-violet-500/20 px-3 py-1.5 rounded-lg text-sm">{s}</span>
-              ))}
+              {claimedSlots.map(s => <span key={s} className="font-mono font-bold text-violet-400 bg-violet-500/10 border border-violet-500/20 px-3 py-1.5 rounded-lg text-sm">{s}</span>)}
             </div>
             <p className="text-xs text-zinc-600">A confirmation email has been sent to {email}.</p>
           </div>
-          <button onClick={() => router.push('/')} className="w-full mt-4 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-sm transition-colors">
-            Done
-          </button>
+          <button onClick={() => router.push('/')} className="w-full mt-4 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-sm transition-colors">Done</button>
         </div>
       </Screen>
     )
@@ -624,38 +575,29 @@ export default function MemberFlow({ email, name, accountId }: Props) {
   // ── Vacate Select ──────────────────────────────────────────────────────────
   if (step === 'vacate-select') {
     return (
-      <Screen
-        title="Your Shelves"
-        subtitle={loadingData ? 'Loading…' : `${myAssignments.length} active shelf${myAssignments.length !== 1 ? 's' : ''}`}
-        onBack={reset}
-      >
+      <Screen title="Your Shelves" subtitle={loadingData ? 'Loading…' : `${myGroups.length} active shelf${myGroups.length !== 1 ? 's' : ''}`} onBack={reset}>
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-xl">
-          {loadingData ? (
-            <div className="py-8 text-center text-zinc-600 text-sm">Loading your shelves…</div>
-          ) : myAssignments.length === 0 ? (
-            <div className="py-8 text-center">
-              <p className="text-zinc-500 text-sm">You don&apos;t have any active shelves.</p>
-              <button onClick={reset} className="mt-3 text-violet-400 hover:text-violet-300 text-xs transition-colors">Go back</button>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {myAssignments.map(a => (
-                <button
-                  key={a.id}
-                  onClick={() => { setSelectedAssignment(a); setStep('vacate-confirm') }}
-                  className="w-full bg-zinc-800 hover:bg-rose-500/10 border border-zinc-700 hover:border-rose-500/30 rounded-xl p-4 text-left transition-all group"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono font-bold text-zinc-200 group-hover:text-rose-300 transition-colors text-sm">{a.slot_id}</span>
-                    <span className="text-[10px] text-zinc-600 group-hover:text-rose-500 transition-colors">Tap to vacate →</span>
-                  </div>
-                  <div className="text-xs text-zinc-600 mt-1">
-                    Claimed {new Date(a.claimed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
+          {loadingData ? <div className="py-8 text-center text-zinc-600 text-sm">Loading your shelves…</div>
+            : myGroups.length === 0 ? (
+              <div className="py-8 text-center">
+                <p className="text-zinc-500 text-sm">You don&apos;t have any active shelves.</p>
+                <button onClick={reset} className="mt-3 text-violet-400 hover:text-violet-300 text-xs transition-colors">Go back</button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {myGroups.map(g => (
+                  <button key={g.representative.id} onClick={() => { setSelectedAssignment(g.representative); setStep('vacate-confirm') }} className="w-full bg-zinc-800 hover:bg-rose-500/10 border border-zinc-700 hover:border-rose-500/30 rounded-xl p-4 text-left transition-all group">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-bold text-zinc-200 group-hover:text-rose-300 transition-colors text-sm">{g.label}</span>
+                      <span className="text-[10px] text-zinc-600 group-hover:text-rose-500 transition-colors">Tap to vacate →</span>
+                    </div>
+                    <div className="text-xs text-zinc-600 mt-1">
+                      {g.isPair ? g.sublabel + ' · ' : ''}Claimed {new Date(g.representative.claimed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
         </div>
       </Screen>
     )
@@ -663,35 +605,26 @@ export default function MemberFlow({ email, name, accountId }: Props) {
 
   // ── Vacate Confirm ─────────────────────────────────────────────────────────
   if (step === 'vacate-confirm') {
+    const vacateGroup = myGroups.find(g => g.representative.id === selectedAssignment?.id)
     return (
       <Screen title="Vacate Shelf" subtitle="This cannot be undone" onBack={() => { setPin(''); setError(''); setStep('vacate-select') }}>
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-xl space-y-4">
           <div className="bg-zinc-800 rounded-xl p-4 space-y-2">
             <div className="flex justify-between items-center">
               <span className="text-xs text-zinc-500 uppercase tracking-wider font-semibold">Shelf</span>
-              <span className="font-mono font-bold text-rose-400 text-sm">{selectedAssignment?.slot_id}</span>
+              <span className="font-mono font-bold text-rose-400 text-sm">{vacateGroup?.label ?? selectedAssignment?.slot_id}</span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-xs text-zinc-500 uppercase tracking-wider font-semibold">Claimed</span>
-              <span className="text-xs text-zinc-400">
-                {selectedAssignment && new Date(selectedAssignment.claimed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-              </span>
+              <span className="text-xs text-zinc-400">{selectedAssignment && new Date(selectedAssignment.claimed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Confirm with your PIN</label>
-            <input
-              type="tel" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoFocus required
-              value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              placeholder="4-digit PIN" className={inputCls}
-            />
+            <input type="tel" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoFocus required value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="4-digit PIN" className={inputCls} />
           </div>
           {error && <div className="bg-red-950/60 border border-red-800/50 text-red-300 rounded-xl px-4 py-3 text-xs">{error}</div>}
-          <button
-            onClick={handleVacate}
-            disabled={saving || pin.length < 4}
-            className="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-semibold text-sm transition-colors"
-          >
+          <button onClick={handleVacate} disabled={saving || pin.length < 4} className="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-semibold text-sm transition-colors">
             {saving ? 'Vacating…' : 'Vacate Shelf'}
           </button>
         </div>
@@ -706,41 +639,36 @@ export default function MemberFlow({ email, name, accountId }: Props) {
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-xl">
           <div className="text-center py-4">
             <div className="w-14 h-14 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center mx-auto mb-4">
-              <svg width="26" height="26" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-zinc-400">
-                <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-              </svg>
+              <svg width="26" height="26" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-zinc-400"><path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
             </div>
             <p className="text-zinc-400 text-sm mb-2">
-              Shelf <span className="font-mono text-zinc-200 font-bold">{selectedAssignment?.slot_id}</span> has been released.
+              {vacatedSlots.length > 1
+                ? <>Shelves <span className="font-mono text-zinc-200 font-bold">{vacatedSlots.join(' + ')}</span> have been released.</>
+                : <>Shelf <span className="font-mono text-zinc-200 font-bold">{vacatedSlots[0] ?? selectedAssignment?.slot_id}</span> has been released.</>
+              }
             </p>
             <p className="text-xs text-zinc-600">A confirmation email has been sent to {email}.</p>
           </div>
-          <button onClick={() => router.push('/')} className="w-full mt-4 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-sm transition-colors">
-            Done
-          </button>
+          <button onClick={() => router.push('/')} className="w-full mt-4 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-sm transition-colors">Done</button>
         </div>
       </Screen>
     )
   }
 
-  // ── Move From (pick which shelf to move if multiple) ──────────────────────
+  // ── Move From ──────────────────────────────────────────────────────────────
   if (step === 'move-from') {
     return (
       <Screen title="Which shelf are you moving?" onBack={reset}>
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-xl">
           <div className="space-y-2">
-            {myAssignments.map(a => (
-              <button
-                key={a.id}
-                onClick={() => { setMoveFromAssignment(a); loadShelves(); setStep('move-type') }}
-                className="w-full bg-zinc-800 hover:bg-violet-500/10 border border-zinc-700 hover:border-violet-500/30 rounded-xl p-4 text-left transition-all group"
-              >
+            {myGroups.map(g => (
+              <button key={g.representative.id} onClick={() => { setMoveFromAssignment(g.representative); loadShelves(); setStep('move-type') }} className="w-full bg-zinc-800 hover:bg-violet-500/10 border border-zinc-700 hover:border-violet-500/30 rounded-xl p-4 text-left transition-all group">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono font-bold text-zinc-200 group-hover:text-violet-300 transition-colors text-sm">{a.slot_id}</span>
+                  <span className="font-mono font-bold text-zinc-200 group-hover:text-violet-300 transition-colors text-sm">{g.label}</span>
                   <span className="text-[10px] text-zinc-600 group-hover:text-violet-500 transition-colors">Select →</span>
                 </div>
                 <div className="text-xs text-zinc-600 mt-1">
-                  Claimed {new Date(a.claimed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                  {g.isPair ? g.sublabel + ' · ' : ''}Claimed {new Date(g.representative.claimed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                 </div>
               </button>
             ))}
@@ -750,20 +678,13 @@ export default function MemberFlow({ email, name, accountId }: Props) {
     )
   }
 
-  // ── Move Type (choose half or full) ────────────────────────────────────────
+  // ── Move Type ──────────────────────────────────────────────────────────────
   if (step === 'move-type') {
     return (
-      <Screen title="Choose New Shelf Size" subtitle="What size shelf do you want to move to?" onBack={() => myAssignments.length === 1 ? reset() : setStep('move-from')}>
+      <Screen title="Choose New Shelf Size" subtitle="What size shelf do you want to move to?" onBack={() => myGroups.length === 1 ? reset() : setStep('move-from')}>
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-xl space-y-3">
-          {([
-            { type: 'half' as const, label: 'Half Shelf', desc: 'One side of a shelf row' },
-            { type: 'full' as const, label: 'Full Shelf', desc: 'Both sides of a row or a full-width shelf' },
-          ]).map(({ type, label, desc }) => (
-            <button
-              key={type}
-              onClick={() => { setMoveClaimType(type); setStep('move-select') }}
-              className="w-full bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 hover:border-violet-500/40 rounded-xl p-4 text-left transition-all group"
-            >
+          {([{ type: 'half' as const, label: 'Half Shelf', desc: 'One side of a shelf row' }, { type: 'full' as const, label: 'Full Shelf', desc: 'Both sides of a row or a full-width shelf' }]).map(({ type, label, desc }) => (
+            <button key={type} onClick={() => { setMoveClaimType(type); setStep('move-select') }} className="w-full bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 hover:border-violet-500/40 rounded-xl p-4 text-left transition-all group">
               <div className="font-semibold text-zinc-100 text-sm group-hover:text-white mb-1">{label}</div>
               <div className="text-xs text-zinc-500">{desc}</div>
             </button>
@@ -773,13 +694,12 @@ export default function MemberFlow({ email, name, accountId }: Props) {
     )
   }
 
-  // ── Move Select (pick new shelf) ───────────────────────────────────────────
+  // ── Move Select ────────────────────────────────────────────────────────────
   if (step === 'move-select') {
-    // Exclude the shelf being moved from takenSlots so it shows as available
     const moveFromSlot = moveFromAssignment?.slot_id
-    const moveTakenSlots = moveFromSlot
-      ? new Set([...takenSlots].filter(s => s !== moveFromSlot))
-      : takenSlots
+    const moveFromMate = moveFromSlot ? clientMateOf(moveFromSlot) : null
+    const slotsToExclude = new Set([moveFromSlot, moveFromMate].filter(Boolean) as string[])
+    const moveTakenSlots = slotsToExclude.size > 0 ? new Set([...takenSlots].filter(s => !slotsToExclude.has(s))) : takenSlots
 
     let moveAvailableCount = 0
     for (const rowMap of unitMap.values()) {
@@ -795,68 +715,44 @@ export default function MemberFlow({ email, name, accountId }: Props) {
     }
 
     return (
-      <Screen
-        title={`Select a ${moveClaimType === 'half' ? 'Half' : 'Full'} Shelf`}
-        subtitle={loadingData ? 'Loading…' : `${moveAvailableCount} available — tap a shelf to select`}
-        onBack={() => setStep('move-type')}
-        wide
-      >
-        {loadingData ? (
-          <div className="py-16 text-center text-zinc-600 text-sm">Loading shelves…</div>
-        ) : moveAvailableCount === 0 ? (
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center">
-            <p className="text-zinc-500 text-sm mb-3">No {moveClaimType} shelves available right now.</p>
-            <button onClick={() => setStep('move-type')} className="text-violet-400 hover:text-violet-300 text-xs transition-colors">
-              Try a different size
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {sortedUnits.map(unit => (
-              <MemberUnitCard
-                key={unit}
-                unit={unit}
-                rowMap={unitMap.get(unit)!}
-                takenSlots={moveTakenSlots}
-                claimType={moveClaimType}
-                onSelect={opt => { setSelectedShelf(opt); setStep('move-confirm') }}
-              />
-            ))}
-          </div>
-        )}
+      <Screen title={`Select a ${moveClaimType === 'half' ? 'Half' : 'Full'} Shelf`} subtitle={loadingData ? 'Loading…' : `${moveAvailableCount} available — tap a shelf to select`} onBack={() => setStep('move-type')} wide>
+        {loadingData ? <div className="py-16 text-center text-zinc-600 text-sm">Loading shelves…</div>
+          : moveAvailableCount === 0 ? (
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center">
+              <p className="text-zinc-500 text-sm mb-3">No {moveClaimType} shelves available right now.</p>
+              <button onClick={() => setStep('move-type')} className="text-violet-400 hover:text-violet-300 text-xs transition-colors">Try a different size</button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {sortedUnits.map(unit => <MemberUnitCard key={unit} unit={unit} rowMap={unitMap.get(unit)!} takenSlots={moveTakenSlots} claimType={moveClaimType} onSelect={opt => { setSelectedShelf(opt); setStep('move-confirm') }} />)}
+            </div>
+          )}
       </Screen>
     )
   }
 
   // ── Move Confirm ───────────────────────────────────────────────────────────
   if (step === 'move-confirm') {
+    const moveFromGroup = myGroups.find(g => g.representative.id === moveFromAssignment?.id)
     return (
-      <Screen title="Confirm Move" subtitle="This will vacate your current shelf" onBack={() => { setPin(''); setError(''); setStep('move-select') }}>
+      <Screen title="Confirm Move" subtitle="This will release your current shelf" onBack={() => { setPin(''); setError(''); setStep('move-select') }}>
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-xl space-y-4">
           <div className="bg-zinc-800 rounded-xl p-4 space-y-2">
             <div className="flex justify-between items-center">
-              <span className="text-xs text-zinc-500 uppercase tracking-wider font-semibold">Moving from</span>
-              <span className="font-mono font-bold text-rose-400 text-sm">{moveFromAssignment?.slot_id}</span>
+              <span className="text-xs text-zinc-500 uppercase tracking-wider font-semibold">Moving From</span>
+              <span className="font-mono font-bold text-zinc-400 text-sm">{moveFromGroup?.label ?? moveFromAssignment?.slot_id}</span>
             </div>
             <div className="flex justify-between items-center">
-              <span className="text-xs text-zinc-500 uppercase tracking-wider font-semibold">Moving to</span>
-              <span className="font-mono font-bold text-emerald-400 text-sm">{selectedShelf?.display}</span>
+              <span className="text-xs text-zinc-500 uppercase tracking-wider font-semibold">Moving To</span>
+              <span className="font-mono font-bold text-violet-400 text-sm">{selectedShelf?.display}</span>
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Confirm with your PIN</label>
-            <input
-              type="tel" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoFocus required
-              value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              placeholder="4-digit PIN" className={inputCls}
-            />
+            <input type="tel" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoFocus required value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="4-digit PIN" className={inputCls} />
           </div>
           {error && <div className="bg-red-950/60 border border-red-800/50 text-red-300 rounded-xl px-4 py-3 text-xs">{error}</div>}
-          <button
-            onClick={handleMove}
-            disabled={saving || pin.length < 4}
-            className="w-full py-3 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white font-semibold text-sm transition-colors"
-          >
+          <button onClick={handleMove} disabled={saving || pin.length < 4} className="w-full py-3 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white font-semibold text-sm transition-colors">
             {saving ? 'Moving…' : 'Confirm Move'}
           </button>
         </div>
@@ -871,26 +767,16 @@ export default function MemberFlow({ email, name, accountId }: Props) {
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-xl">
           <div className="text-center py-4">
             <div className="w-14 h-14 rounded-full bg-violet-500/10 border border-violet-500/20 flex items-center justify-center mx-auto mb-4">
-              <svg width="26" height="26" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-violet-400">
-                <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-              </svg>
+              <svg width="26" height="26" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-violet-400"><path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
             </div>
-            <p className="text-zinc-400 text-sm mb-1">
-              Vacated <span className="font-mono text-rose-400 font-bold">{movedFrom}</span>
-            </p>
-            <p className="text-zinc-400 text-sm mb-3">
-              Now assigned to
-            </p>
+            <p className="text-zinc-400 text-sm mb-1">Moved from <span className="font-mono text-zinc-400 font-bold">{movedFrom}</span></p>
+            <p className="text-zinc-400 text-sm mb-3">You&apos;ve been assigned</p>
             <div className="flex flex-wrap gap-2 justify-center mb-4">
-              {claimedSlots.map(s => (
-                <span key={s} className="font-mono font-bold text-violet-400 bg-violet-500/10 border border-violet-500/20 px-3 py-1.5 rounded-lg text-sm">{s}</span>
-              ))}
+              {claimedSlots.map(s => <span key={s} className="font-mono font-bold text-violet-400 bg-violet-500/10 border border-violet-500/20 px-3 py-1.5 rounded-lg text-sm">{s}</span>)}
             </div>
             <p className="text-xs text-zinc-600">A confirmation email has been sent to {email}.</p>
           </div>
-          <button onClick={() => router.push('/')} className="w-full mt-4 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-sm transition-colors">
-            Done
-          </button>
+          <button onClick={() => router.push('/')} className="w-full mt-4 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-sm transition-colors">Done</button>
         </div>
       </Screen>
     )
