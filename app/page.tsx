@@ -52,13 +52,7 @@ export default function LoginPage() {
 
         {/* Logo */}
         <div className="text-center mb-8">
-          <div className="w-12 h-12 rounded-2xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center mx-auto mb-5">
-            <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} className="text-violet-400">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M3 7.5h18M3 12h18M3 16.5h18" />
-            </svg>
-          </div>
-          <h1 className="text-xl font-bold tracking-tight text-zinc-100">Pottery Shelves</h1>
-          <p className="text-zinc-600 text-sm mt-1">Asmbly Ceramics</p>
+          <img src="/ceramics_wordmark.svg" alt="Asmbly Ceramics" className="h-12 w-auto mx-auto" />
         </div>
 
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-7 shadow-2xl">
@@ -89,7 +83,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 placeholder={role === 'admin' ? 'admin@example.com' : 'your@email.com'}
-                className="w-full px-4 py-3 bg-zinc-800 border border-zinc-700 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 rounded-xl text-zinc-100 placeholder-zinc-600 outline-none text-sm transition"
+                className="w-full px-4 py-3 bg-zinc-800 border border-zinc-700 focus:border-[#b24a9a] focus:ring-2 focus:ring-[#b24a9a]/20 rounded-xl text-zinc-100 placeholder-zinc-600 outline-none text-sm transition"
               />
             </div>
 
@@ -102,7 +96,7 @@ export default function LoginPage() {
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full px-4 py-3 bg-zinc-800 border border-zinc-700 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 rounded-xl text-zinc-100 placeholder-zinc-600 outline-none text-sm transition"
+                  className="w-full px-4 py-3 bg-zinc-800 border border-zinc-700 focus:border-[#b24a9a] focus:ring-2 focus:ring-[#b24a9a]/20 rounded-xl text-zinc-100 placeholder-zinc-600 outline-none text-sm transition"
                 />
               </div>
             )}
@@ -116,7 +110,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 rounded-xl bg-violet-600 hover:bg-violet-500 active:bg-violet-700 disabled:opacity-40 text-white font-semibold text-sm transition-colors mt-1"
+              className="w-full py-3 rounded-xl bg-[#b24a9a] hover:bg-[#c45aab] active:bg-[#9a3f86] disabled:opacity-40 text-white font-semibold text-sm transition-colors mt-1"
             >
               {loading
                 ? (role === 'member' ? 'Checking membership…' : 'Signing in…')
