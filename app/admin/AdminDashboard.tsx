@@ -523,7 +523,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
               const renderCard = (s: typeof statCards[0]) => (
                 <div key={s.label} className={cardCls(s)}>
                   <div className={`absolute inset-0 bg-gradient-to-br ${s.accent} pointer-events-none`} />
-                  <div className={`relative text-4xl font-black ${s.num} leading-none mb-1.5`}>{s.value}</div>
+                  <div className="relative text-4xl font-black text-white leading-none mb-1.5">{s.value}</div>
                   <div className="relative text-xs font-semibold text-zinc-400 leading-snug">{s.label}</div>
                   {s.note && <div className="relative text-[9px] text-zinc-600 mt-1">{s.note}</div>}
                 </div>
