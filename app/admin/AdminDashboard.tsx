@@ -820,7 +820,7 @@ function MemberCombobox({ entries, value, onChange, color = 'blue' }: {
             ? <p className="px-3 py-2 text-xs text-zinc-500">No matches</p>
             : filtered.map(e => (
               <button key={e.key} onMouseDown={() => { onChange(e.key); setOpen(false); setQuery('') }}
-                className={`w-full text-left px-3 py-2 text-sm transition-colors hover:bg-zinc-700 ${e.key === value ? 'text-violet-400' : 'text-zinc-200'}`}>
+                className={`w-full text-left px-3 py-2 text-sm transition-colors hover:bg-zinc-700 ${e.key === value ? { emerald: 'text-emerald-400', blue: 'text-blue-400', rose: 'text-rose-400' }[color] : 'text-zinc-200'}`}>
                 {e.label}
               </button>
             ))
