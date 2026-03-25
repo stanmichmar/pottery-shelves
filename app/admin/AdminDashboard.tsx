@@ -401,7 +401,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
         {/* Header */}
         <div className="flex items-center justify-between mb-8 gap-4 flex-wrap">
           <div>
-            <h1 className="text-xl font-bold tracking-tight">POTS Dashboard</h1>
+            <img src="/ceramics_wordmark.svg" alt="Asmbly Ceramics" className="h-8 w-auto mb-1" />
             <p className="text-zinc-500 text-xs mt-1 font-mono">
               ↕ {sort.key.replace(/_/g, ' ')} · {sort.dir}
             </p>
