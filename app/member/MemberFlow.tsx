@@ -594,7 +594,7 @@ export default function MemberFlow({ email, name, accountId }: Props) {
             <input type="tel" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="1234" className={inputCls} />
           </div>
           {error && <div className="bg-red-950/60 border border-red-800/50 text-red-300 rounded-xl px-4 py-3 text-xs">{error}</div>}
-          <button onClick={handleClaim} disabled={saving || pin.length < 4 || !firstName.trim() || !lastName.trim()} className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-semibold text-sm transition-colors">
+          <button onClick={handleClaim} disabled={saving || pin.length < 4 || !firstName.trim() || !lastName.trim()} className="w-full py-3 rounded-xl bg-[#b24a9a] hover:bg-[#9e3f88] disabled:opacity-40 text-white font-semibold text-sm transition-colors">
             {saving ? 'Claiming…' : 'Claim Shelf'}
           </button>
         </div>
