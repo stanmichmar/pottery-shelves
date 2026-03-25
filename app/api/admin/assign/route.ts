@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
+import { mateOf } from '@/lib/utils'
 
 export async function POST(request: Request) {
-  const { slotId, memberName, memberEmail, phoneLast4, memberType } = await request.json() as {
+  const { slotId, memberName, memberEmail, phoneLast4, memberType, claimFull } = await request.json() as {
     slotId: string; memberName: string; memberEmail: string; phoneLast4: string
     memberType?: 'standard' | 'volunteer' | 'comped'
+    claimFull?: boolean
   }
 
   if (!slotId || !memberName || !memberEmail || !phoneLast4) {
@@ -12,8 +14,9 @@ export async function POST(request: Request) {
   }
 
   const db = supabaseAdmin()
+  const now = new Date().toISOString()
 
-  // Ensure shelf is currently free
+  // Ensure primary shelf is free
   const { data: existing } = await db
     .from('current_assignments')
     .select('id')
@@ -22,13 +25,22 @@ export async function POST(request: Request) {
 
   if (existing) return NextResponse.json({ error: 'Shelf is already taken.' }, { status: 409 })
 
-  const { error } = await db.from('assignments').insert({
-    slot_id: slotId,
-    member_name: memberName,
-    member_email: memberEmail,
-    phone_last4: phoneLast4,
-    member_type: memberType ?? 'standard',
-  })
+  const slotsToAssign = [slotId]
+
+  if (claimFull) {
+    const mate = mateOf(slotId)
+    if (!mate) return NextResponse.json({ error: 'Cannot claim full shelf: slot is not a half-shelf.' }, { status: 400 })
+    const { data: mateExisting } = await db
+      .from('current_assignments')
+      .select('id')
+      .eq('slot_id', mate)
+      .maybeSingle()
+    if (mateExisting) return NextResponse.json({ error: 'Adjacent shelf is already taken.' }, { status: 409 })
+    slotsToAssign.push(mate)
+  }
+
+  const record = { member_name: memberName, member_email: memberEmail, phone_last4: phoneLast4, member_type: memberType ?? 'standard', claimed_at: now }
+  const { error } = await db.from('assignments').insert(slotsToAssign.map(s => ({ ...record, slot_id: s })))
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })

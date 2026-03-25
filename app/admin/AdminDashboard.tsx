@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { mateOf } from '@/lib/utils'
 import type { Shelf, Assignment } from '@/lib/supabase'
@@ -827,7 +827,7 @@ function AddMemberSection({ freeShelves, onClose, onSuccess }: {
   onClose: () => void
   onSuccess: () => void
 }) {
-  const [slotId, setSlotId] = useState(freeShelves[0]?.slot_id ?? '')
+  const [shelfType, setShelfType] = useState<'half' | 'full'>('half')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
@@ -835,15 +835,47 @@ function AddMemberSection({ freeShelves, onClose, onSuccess }: {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
+  const halfOptions = useMemo(
+    () => freeShelves.filter(s => /\.(L|R)$/i.test(s.slot_id)).map(s => ({ slotId: s.slot_id, display: s.slot_id, claimFull: false })),
+    [freeShelves]
+  )
+  const fullOptions = useMemo(() => {
+    const opts: { slotId: string; display: string; claimFull: boolean }[] = []
+    freeShelves.filter(s => /\.F$/i.test(s.slot_id)).forEach(s => opts.push({ slotId: s.slot_id, display: s.slot_id, claimFull: false }))
+    const freeSet = new Set(freeShelves.map(s => s.slot_id))
+    const seen = new Set<string>()
+    for (const s of freeShelves) {
+      if (!/\.L$/i.test(s.slot_id)) continue
+      const parts = s.slot_id.split('.')
+      const mate = `${parts[0]}.${parts[1]}.R`
+      if (freeSet.has(mate) && !seen.has(s.slot_id)) {
+        seen.add(s.slot_id); seen.add(mate)
+        opts.push({ slotId: s.slot_id, display: `${parts[0]}.${parts[1]} — Full Pair`, claimFull: true })
+      }
+    }
+    return opts
+  }, [freeShelves])
+
+  const currentOptions = shelfType === 'half' ? halfOptions : fullOptions
+  const [selectedSlotId, setSelectedSlotId] = useState(halfOptions[0]?.slotId ?? '')
+
+  function handleTypeChange(type: 'half' | 'full') {
+    setShelfType(type)
+    const opts = type === 'half' ? halfOptions : fullOptions
+    setSelectedSlotId(opts[0]?.slotId ?? '')
+  }
+
+  const chosenOption = currentOptions.find(o => o.slotId === selectedSlotId)
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    setSaving(true)
-    setError('')
+    if (!chosenOption) return
+    setSaving(true); setError('')
     try {
       const res = await fetch('/api/admin/assign', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slotId, memberName: name, memberEmail: email, phoneLast4: phone, memberType }),
+        body: JSON.stringify({ slotId: chosenOption.slotId, memberName: name, memberEmail: email, phoneLast4: phone, memberType, claimFull: chosenOption.claimFull }),
       })
       const data = await res.json()
       if (!res.ok) { setError(data.error); return }
@@ -855,18 +887,30 @@ function AddMemberSection({ freeShelves, onClose, onSuccess }: {
     }
   }
 
-  if (freeShelves.length === 0) {
+  if (halfOptions.length === 0 && fullOptions.length === 0) {
     return <p className="text-zinc-400 text-sm py-2">No free shelves available.</p>
   }
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <ModalField label="Shelf">
-        <select value={slotId} onChange={e => setSlotId(e.target.value)} className={modalSelectCls}>
-          {freeShelves.map(s => (
-            <option key={s.slot_id} value={s.slot_id}>{s.slot_id} — {s.type}</option>
+      <ModalField label="Shelf Type">
+        <div className="flex rounded-xl overflow-hidden border border-zinc-700">
+          {(['half', 'full'] as const).map(t => (
+            <button key={t} type="button" onClick={() => handleTypeChange(t)}
+              className={`flex-1 py-2 text-sm font-semibold transition-colors ${shelfType === t ? 'bg-violet-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'}`}>
+              {t === 'half' ? 'Half Shelf' : 'Full Shelf'}
+            </button>
           ))}
-        </select>
+        </div>
+      </ModalField>
+      <ModalField label="Shelf">
+        {currentOptions.length === 0 ? (
+          <p className="text-zinc-500 text-xs py-1">No free {shelfType} shelves available.</p>
+        ) : (
+          <select value={selectedSlotId} onChange={e => setSelectedSlotId(e.target.value)} className={modalSelectCls}>
+            {currentOptions.map(o => <option key={o.slotId} value={o.slotId}>{o.display}</option>)}
+          </select>
+        )}
       </ModalField>
       <ModalField label="Member Name">
         <input type="text" required autoFocus value={name} onChange={e => setName(e.target.value)} className={modalInputCls} placeholder="Full name" />
@@ -874,13 +918,10 @@ function AddMemberSection({ freeShelves, onClose, onSuccess }: {
       <ModalField label="Email">
         <input type="email" required value={email} onChange={e => setEmail(e.target.value)} className={modalInputCls} placeholder="member@example.com" />
       </ModalField>
-      <ModalField label="4 Digit PIN">
-        <input
-          type="text" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required
-          value={phone}
-          onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 4))}
-          className={modalInputCls} placeholder="1234"
-        />
+      <ModalField label="4-Digit PIN">
+        <input type="text" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required
+          value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 4))}
+          className={modalInputCls} placeholder="1234" />
         <p className="text-xs text-zinc-600">Used to verify identity when vacating.</p>
       </ModalField>
       <ModalField label="Member Type">
@@ -893,7 +934,7 @@ function AddMemberSection({ freeShelves, onClose, onSuccess }: {
       {error && <div className="text-xs text-red-400 bg-red-950/40 border border-red-800/40 rounded-lg px-3 py-2">{error}</div>}
       <div className="flex gap-2 pt-1">
         <button type="button" onClick={onClose} className="flex-1 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium text-sm transition-colors">Cancel</button>
-        <button type="submit" disabled={saving} className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-medium text-sm transition-colors">
+        <button type="submit" disabled={saving || currentOptions.length === 0} className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-medium text-sm transition-colors">
           {saving ? 'Adding…' : 'Add Member'}
         </button>
       </div>
@@ -968,60 +1009,85 @@ function MoveMemberSection({ freeShelves, takenRows, onClose, onSuccess }: {
   onClose: () => void
   onSuccess: () => void
 }) {
-  // Build unique members from takenRows (one entry per person)
+  // Build unique member entries, detecting adjacent same-owner pairs
   const memberEntries = useMemo(() => {
-    const byKey = new Map<string, { primarySlotId: string; name: string; shelves: string[]; isHalf: boolean }>()
+    const byKey = new Map<string, { key: string; name: string; slots: string[] }>()
     for (const { shelf, assignment } of takenRows) {
       const key = assignment.member_email || assignment.member_name.toLowerCase()
-      if (!byKey.has(key)) {
-        byKey.set(key, { primarySlotId: shelf.slot_id, name: assignment.member_name, shelves: [], isHalf: false })
-      }
-      byKey.get(key)!.shelves.push(shelf.slot_id)
+      if (!byKey.has(key)) byKey.set(key, { key, name: assignment.member_name, slots: [] })
+      byKey.get(key)!.slots.push(shelf.slot_id)
     }
-    // Detect half shelf type
-    for (const entry of byKey.values()) {
-      entry.isHalf = /\.(L|R)$/i.test(entry.primarySlotId)
-    }
-    return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name))
+    return [...byKey.values()]
+      .map(e => {
+        const slots = [...e.slots].sort()
+        let pair: [string, string] | null = null
+        for (const slot of slots) {
+          if (!/\.L$/i.test(slot)) continue
+          const mate = slot.replace(/\.L$/i, '.R')
+          if (slots.includes(mate)) { pair = [slot, mate]; break }
+        }
+        return { ...e, slots, pair }
+      })
+      .sort((a, b) => a.name.localeCompare(b.name))
   }, [takenRows])
 
-  const [selectedKey, setSelectedKey] = useState(memberEntries[0]?.primarySlotId ?? '')
-  const [toSlotId, setToSlotId] = useState(freeShelves[0]?.slot_id ?? '')
-  const [claimFull, setClaimFull] = useState(false)
+  const [memberKey, setMemberKey] = useState(memberEntries[0]?.key ?? '')
+  const [moveAction, setMoveAction] = useState<'full-pair' | 'half-L' | 'half-R' | 'single'>(() =>
+    memberEntries[0]?.pair ? 'full-pair' : 'single'
+  )
+  const [toSlotId, setToSlotId] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
-  const selectedMember = memberEntries.find(e => e.primarySlotId === selectedKey)
+  const selectedMember = useMemo(() => memberEntries.find(e => e.key === memberKey), [memberEntries, memberKey])
 
-  // Filter destination shelves by same type as source
+  // Reset move action when member selection changes
+  useEffect(() => {
+    setMoveAction(selectedMember?.pair ? 'full-pair' : 'single')
+    setError('')
+  }, [memberKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const freeSlotIds = useMemo(() => new Set(freeShelves.map(s => s.slot_id)), [freeShelves])
+
   const destShelves = useMemo(() => {
     if (!selectedMember) return freeShelves
-    return selectedMember.isHalf
-      ? freeShelves.filter(s => /\.(L|R)$/i.test(s.slot_id))
-      : freeShelves.filter(s => /\.F$/i.test(s.slot_id))
-  }, [freeShelves, selectedMember])
+    if (moveAction === 'full-pair') {
+      // Only show L slots where both halves are free
+      const seen = new Set<string>()
+      return freeShelves.filter(s => {
+        if (!/\.L$/i.test(s.slot_id)) return false
+        const parts = s.slot_id.split('.')
+        const mate = `${parts[0]}.${parts[1]}.R`
+        if (freeSlotIds.has(mate) && !seen.has(s.slot_id)) { seen.add(s.slot_id); seen.add(mate); return true }
+        return false
+      })
+    }
+    if (moveAction === 'half-L' || moveAction === 'half-R' || selectedMember.slots.some(s => /\.(L|R)$/i.test(s))) {
+      return freeShelves.filter(s => /\.(L|R)$/i.test(s.slot_id))
+    }
+    return freeShelves.filter(s => /\.F$/i.test(s.slot_id))
+  }, [freeShelves, freeSlotIds, selectedMember, moveAction])
 
-  // Reset destination when member changes
-  const handleMemberChange = (slotId: string) => {
-    setSelectedKey(slotId)
-    setClaimFull(false)
-    setError('')
-    const entry = memberEntries.find(e => e.primarySlotId === slotId)
-    const dest = entry?.isHalf
-      ? freeShelves.find(s => /\.(L|R)$/i.test(s.slot_id))
-      : freeShelves.find(s => /\.F$/i.test(s.slot_id))
-    setToSlotId(dest?.slot_id ?? freeShelves[0]?.slot_id ?? '')
-  }
+  // Keep toSlotId valid when destShelves changes
+  useEffect(() => {
+    setToSlotId(prev => destShelves.find(s => s.slot_id === prev) ? prev : (destShelves[0]?.slot_id ?? ''))
+  }, [destShelves])
+
+  const { fromSlotId, claimFull } = useMemo(() => {
+    if (!selectedMember) return { fromSlotId: '', claimFull: false }
+    if (moveAction === 'full-pair') return { fromSlotId: selectedMember.pair?.[0] ?? selectedMember.slots[0], claimFull: true }
+    if (moveAction === 'half-R') return { fromSlotId: selectedMember.pair?.[1] ?? selectedMember.slots[0], claimFull: false }
+    return { fromSlotId: selectedMember.slots[0], claimFull: false }
+  }, [selectedMember, moveAction])
 
   async function handleMove() {
-    if (!selectedKey || !toSlotId) return
-    setSaving(true)
-    setError('')
+    if (!fromSlotId || !toSlotId) return
+    setSaving(true); setError('')
     try {
       const res = await fetch('/api/admin/move', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fromSlotId: selectedKey, toSlotId, claimFull }),
+        body: JSON.stringify({ fromSlotId, toSlotId, claimFull }),
       })
       const data = await res.json()
       if (!res.ok) { setError(data.error); return }
@@ -1038,48 +1104,53 @@ function MoveMemberSection({ freeShelves, takenRows, onClose, onSuccess }: {
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-zinc-500 text-sm">Move a member's shelf to a different available shelf.</p>
+      <p className="text-zinc-500 text-sm">Move a member&apos;s shelf to a different available shelf.</p>
       <ModalField label="Member">
-        <select value={selectedKey} onChange={e => handleMemberChange(e.target.value)} className={modalSelectCls}>
-          {memberEntries.map(e => (
-            <option key={e.primarySlotId} value={e.primarySlotId}>
-              {e.name} — {e.shelves.sort().join(', ')}
-            </option>
-          ))}
+        <select value={memberKey} onChange={e => setMemberKey(e.target.value)} className={modalSelectCls}>
+          {memberEntries.map(e => <option key={e.key} value={e.key}>{e.name}</option>)}
         </select>
       </ModalField>
       {selectedMember && (
-        <div className="bg-zinc-800/60 border border-zinc-700/50 rounded-xl p-3 space-y-1">
-          <div className="flex gap-3"><span className="text-zinc-600 w-16 shrink-0 text-xs">Current</span><span className="text-zinc-300 text-xs font-mono">{selectedMember.shelves.sort().join(', ')}</span></div>
-          <div className="flex gap-3"><span className="text-zinc-600 w-16 shrink-0 text-xs">Type</span><span className="text-zinc-400 text-xs">{selectedMember.isHalf ? 'Half shelf' : 'Full shelf'}</span></div>
+        <div className="bg-zinc-800/60 border border-zinc-700/50 rounded-xl p-3">
+          <div className="flex gap-3"><span className="text-zinc-600 w-16 shrink-0 text-xs">Current</span><span className="text-zinc-300 text-xs font-mono">{selectedMember.slots.join(', ')}</span></div>
         </div>
+      )}
+      {selectedMember?.pair && (
+        <ModalField label="What to Move">
+          <div className="flex flex-col gap-1">
+            {([
+              { value: 'full-pair' as const, label: `Full shelf — ${selectedMember.pair[0]} + ${selectedMember.pair[1]}` },
+              { value: 'half-L' as const, label: `${selectedMember.pair[0]} only — ${selectedMember.pair[1]} will be vacated` },
+              { value: 'half-R' as const, label: `${selectedMember.pair[1]} only — ${selectedMember.pair[0]} will be vacated` },
+            ]).map(opt => (
+              <label key={opt.value} className="flex items-start gap-2.5 cursor-pointer bg-zinc-800 rounded-xl px-3 py-2.5">
+                <input type="radio" name="moveAction" value={opt.value} checked={moveAction === opt.value}
+                  onChange={() => setMoveAction(opt.value)} className="mt-0.5 accent-violet-500" />
+                <span className="text-sm text-zinc-300">{opt.label}</span>
+              </label>
+            ))}
+          </div>
+        </ModalField>
       )}
       <ModalField label="Move To">
         {destShelves.length === 0 ? (
-          <p className="text-zinc-500 text-xs">No compatible free shelves available.</p>
+          <p className="text-zinc-500 text-xs py-1">No compatible free shelves available.</p>
         ) : (
           <select value={toSlotId} onChange={e => setToSlotId(e.target.value)} className={modalSelectCls}>
-            {destShelves.map(s => (
-              <option key={s.slot_id} value={s.slot_id}>{s.slot_id}</option>
-            ))}
+            {destShelves.map(s => {
+              const display = moveAction === 'full-pair'
+                ? (() => { const p = s.slot_id.split('.'); return `${p[0]}.${p[1]} — Full Pair` })()
+                : s.slot_id
+              return <option key={s.slot_id} value={s.slot_id}>{display}</option>
+            })}
           </select>
         )}
       </ModalField>
-      {selectedMember?.isHalf && (
-        <label className="flex items-center gap-2.5 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={claimFull}
-            onChange={e => setClaimFull(e.target.checked)}
-            className="w-4 h-4 rounded accent-violet-500"
-          />
-          <span className="text-sm text-zinc-300">Also claim adjacent shelf (move as full shelf)</span>
-        </label>
-      )}
       {error && <div className="text-xs text-red-400 bg-red-950/40 border border-red-800/40 rounded-lg px-3 py-2">{error}</div>}
       <div className="flex gap-2 pt-1">
         <button onClick={onClose} className="flex-1 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium text-sm transition-colors">Cancel</button>
-        <button onClick={handleMove} disabled={saving || destShelves.length === 0} className="flex-1 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white font-medium text-sm transition-colors">
+        <button onClick={handleMove} disabled={saving || !toSlotId || destShelves.length === 0}
+          className="flex-1 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white font-medium text-sm transition-colors">
           {saving ? 'Moving…' : 'Move Member'}
         </button>
       </div>
