@@ -219,7 +219,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
       for (const f of activeFilters) {
         switch (f) {
           case 'free':      if (!(!assignment && !(holdOverrides[shelf.slot_id] ?? shelf.on_hold))) return false; break
-          case 'on-hold':   if (!(holdOverrides[shelf.slot_id] ?? shelf.on_hold ?? false)) return false; break
+          case 'on-hold':   if (assignment || !(holdOverrides[shelf.slot_id] ?? shelf.on_hold ?? false)) return false; break
           case 'taken':     if (!assignment) return false; break
           case 'active':    if (assignment?.neon_membership_status !== 'Active') return false; break
           case 'lapsed':    if (assignment?.neon_membership_status !== 'Lapsed') return false; break
