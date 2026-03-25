@@ -948,7 +948,7 @@ function AddMemberSection({ freeShelves, onClose, onSuccess }: {
         <div className="flex rounded-xl overflow-hidden border border-zinc-700">
           {(['half', 'full'] as const).map(t => (
             <button key={t} type="button" onClick={() => handleTypeChange(t)}
-              className={`flex-1 py-2 text-sm font-semibold transition-colors ${shelfType === t ? 'bg-violet-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'}`}>
+              className={`flex-1 py-2 text-sm font-semibold transition-colors ${shelfType === t ? 'bg-emerald-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'}`}>
               {t === 'half' ? 'Half Shelf' : 'Full Shelf'}
             </button>
           ))}
@@ -1246,7 +1246,7 @@ function MoveMemberSection({ freeShelves, takenRows, onClose, onSuccess }: {
           <div className="flex rounded-xl overflow-hidden border border-zinc-700">
             {(['half', 'full'] as const).map(t => (
               <button key={t} onClick={() => setDestType(t)}
-                className={`flex-1 py-2 text-sm font-medium transition-colors ${destType === t ? 'bg-violet-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'}`}>
+                className={`flex-1 py-2 text-sm font-medium transition-colors ${destType === t ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'}`}>
                 {t === 'half' ? 'Half Shelf' : 'Full Shelf'}
               </button>
             ))}
