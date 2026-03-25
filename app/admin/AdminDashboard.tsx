@@ -965,6 +965,10 @@ function AddMemberSection({ freeShelves, onClose, onSuccess }: {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!chosenOption) return
+    const shelf = chosenOption.claimFull
+      ? `${chosenOption.slotId.replace(/\.L$/i, '')} (Full)`
+      : chosenOption.slotId
+    if (!window.confirm(`Add "${name}" to shelf ${shelf}?`)) return
     setSaving(true); setError('')
     try {
       const res = await fetch('/api/admin/assign', {
@@ -1089,7 +1093,11 @@ function RemoveMemberSection({ takenRows, onClose, onSuccess }: {
   }, [selected, removeAction])
 
   async function handleRemove() {
-    if (!idsToRemove.length) return
+    if (!idsToRemove.length || !selected) return
+    const slots = idsToRemove.length === selected.ids.length
+      ? selected.slots.join(', ')
+      : (removeAction === 'half-L' ? selected.pair?.[0] : selected.pair?.[1]) ?? selected.slots[0]
+    if (!window.confirm(`Remove "${selected.name}" from shelf ${slots}? They will receive a confirmation email.`)) return
     setSaving(true); setError('')
     try {
       for (const id of idsToRemove) {
@@ -1236,7 +1244,9 @@ function MoveMemberSection({ freeShelves, takenRows, onClose, onSuccess }: {
   }, [selectedMember, moveAction, destType])
 
   async function handleMove() {
-    if (!fromSlotId || !toSlotId) return
+    if (!fromSlotId || !toSlotId || !selectedMember) return
+    const destLabel = claimFull ? `${toSlotId.replace(/\.L$/i, '')} (Full)` : toSlotId
+    if (!window.confirm(`Move "${selectedMember.name}" from ${fromSlotId} to ${destLabel}?`)) return
     setSaving(true); setError('')
     try {
       const res = await fetch('/api/admin/move', {
