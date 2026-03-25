@@ -620,7 +620,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
                         <td className="px-4 py-3">
                           <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
                             size === 'Full'
-                              ? 'bg-yellow-500/10 text-yellow-400'
+                              ? 'bg-blue-500/10 text-blue-400'
                               : 'bg-zinc-700/60 text-zinc-400'
                           }`}>{size}</span>
                         </td>
