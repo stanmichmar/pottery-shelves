@@ -46,6 +46,8 @@ type Step =
   | 'move-select'
   | 'move-confirm'
   | 'move-success'
+  | 'update-form'
+  | 'update-success'
 
 interface Props {
   email: string
@@ -286,6 +288,8 @@ export default function MemberFlow({ email, name, accountId }: Props) {
   const [moveFromAssignment, setMoveFromAssignment] = useState<AssignmentRecord | null>(null)
   const [moveClaimType, setMoveClaimType] = useState<'half' | 'full'>('half')
   const [movedFrom, setMovedFrom] = useState('')
+  const [newEmail, setNewEmail] = useState('')
+  const [newPin, setNewPin] = useState('')
 
   useEffect(() => {
     if (!email) { router.replace('/'); return }
@@ -358,6 +362,8 @@ export default function MemberFlow({ email, name, accountId }: Props) {
     setStep('home')
     setError('')
     setPin('')
+    setNewEmail('')
+    setNewPin('')
     setSelectedShelf(null)
     setSelectedAssignment(null)
     setClaimedSlots([])
@@ -421,6 +427,25 @@ export default function MemberFlow({ email, name, accountId }: Props) {
     finally { setSaving(false) }
   }
 
+  async function handleUpdate() {
+    if (!/^\d{4}$/.test(pin)) { setError('PIN must be exactly 4 digits.'); return }
+    if (newEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) { setError('Enter a valid email address.'); return }
+    if (newPin && !/^\d{4}$/.test(newPin)) { setError('New PIN must be exactly 4 digits.'); return }
+    if (!newEmail && !newPin) { setError('Enter a new email, a new PIN, or both.'); return }
+    setSaving(true); setError('')
+    try {
+      const res = await fetch('/api/member/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, pin, newEmail: newEmail || undefined, newPin: newPin || undefined }),
+      })
+      const data = await res.json()
+      if (!res.ok) { setError(data.error); return }
+      setStep('update-success')
+    } catch { setError('Network error. Please try again.') }
+    finally { setSaving(false) }
+  }
+
   // ── Home ───────────────────────────────────────────────────────────────────
   if (step === 'home') {
     const hasShelf = myAssignments.length > 0
@@ -477,6 +502,17 @@ export default function MemberFlow({ email, name, accountId }: Props) {
                     <div>
                       <div className="font-semibold text-zinc-100 text-sm group-hover:text-white transition-colors">Vacate My Shelf</div>
                       <div className="text-xs text-zinc-600 mt-0.5">Release a shelf you currently hold</div>
+                    </div>
+                  </div>
+                </button>
+                <button onClick={() => setStep('update-form')} className="w-full bg-zinc-900 border border-zinc-800 hover:border-zinc-600 rounded-2xl p-5 text-left transition-all group">
+                  <div className="flex items-center gap-4">
+                    <div className="w-10 h-10 rounded-xl bg-zinc-800 border border-zinc-700 flex items-center justify-center shrink-0 transition-colors">
+                      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-zinc-400"><path strokeLinecap="round" strokeLinejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z" /></svg>
+                    </div>
+                    <div>
+                      <div className="font-semibold text-zinc-100 text-sm group-hover:text-white transition-colors">Update My Details</div>
+                      <div className="text-xs text-zinc-600 mt-0.5">Change your email address or PIN</div>
                     </div>
                   </div>
                 </button>
@@ -777,6 +813,61 @@ export default function MemberFlow({ email, name, accountId }: Props) {
             <p className="text-xs text-zinc-600">A confirmation email has been sent to {email}.</p>
           </div>
           <button onClick={() => router.push('/')} className="w-full mt-4 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-sm transition-colors">Done</button>
+        </div>
+      </Screen>
+    )
+  }
+
+  // ── Update Form ────────────────────────────────────────────────────────────
+  if (step === 'update-form') {
+    return (
+      <Screen title="Update My Details" subtitle="Change your email address or PIN" onBack={() => { setPin(''); setNewEmail(''); setNewPin(''); setError(''); setStep('home') }}>
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-xl space-y-4">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Your Email</label>
+            <input type="email" inputMode="email" autoFocus value={email} readOnly className={`${inputCls} opacity-60`} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Current PIN</label>
+            <input type="tel" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="4-digit PIN" className={inputCls} />
+          </div>
+          <div className="border-t border-zinc-800 pt-4 space-y-4">
+            <p className="text-xs text-zinc-500">Fill in only the fields you want to change.</p>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">New Email Address</label>
+              <input type="email" inputMode="email" value={newEmail} onChange={e => setNewEmail(e.target.value)} placeholder="leave blank to keep current" className={inputCls} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">New PIN (4 digits)</label>
+              <input type="tel" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={newPin} onChange={e => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="leave blank to keep current" className={inputCls} />
+            </div>
+          </div>
+          {error && <div className="bg-red-950/60 border border-red-800/50 text-red-300 rounded-xl px-4 py-3 text-xs">{error}</div>}
+          <button
+            onClick={handleUpdate}
+            disabled={saving || pin.length < 4 || (!newEmail && !newPin)}
+            className="w-full py-3 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white font-semibold text-sm transition-colors"
+          >
+            {saving ? 'Saving…' : 'Save Changes'}
+          </button>
+        </div>
+      </Screen>
+    )
+  }
+
+  // ── Update Success ─────────────────────────────────────────────────────────
+  if (step === 'update-success') {
+    return (
+      <Screen title="Details Updated!">
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-xl">
+          <div className="text-center py-4">
+            <div className="w-14 h-14 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mx-auto mb-4">
+              <svg width="26" height="26" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="text-emerald-400"><path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+            </div>
+            <p className="text-zinc-300 font-semibold mb-1">Your details have been updated.</p>
+            <p className="text-zinc-500 text-xs mt-3">Changes take effect immediately.</p>
+          </div>
+          <button onClick={() => { reset(); router.push('/') }} className="w-full mt-4 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-sm transition-colors">Done</button>
         </div>
       </Screen>
     )

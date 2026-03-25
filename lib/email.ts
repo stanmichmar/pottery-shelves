@@ -94,6 +94,23 @@ export async function sendAuditReport({
   })
 }
 
+export async function sendExportReport({
+  csvContent, date, recipients,
+}: { csvContent: string; date: string; recipients: string[] }) {
+  if (!recipients.length) return
+  await getResend().emails.send({
+    from: FROM,
+    to: recipients,
+    subject: `Shelf Roster Export — ${date} — ${STUDIO}`,
+    html: `
+      <p>Hello,</p>
+      <p>Your scheduled shelf roster export for ${date} is attached.</p>
+      <p>— ${STUDIO}</p>
+    `,
+    attachments: [{ filename: `shelf-roster-${date}.csv`, content: Buffer.from(csvContent, 'utf-8') }],
+  })
+}
+
 export async function sendLapsedNotice({
   to, name, slotId,
 }: { to: string; name: string; slotId: string }) {

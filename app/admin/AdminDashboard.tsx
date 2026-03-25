@@ -446,13 +446,49 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
           </div>
         </div>
 
-        {/* Banners */}
+        {/* Audit results panel */}
         {auditResults && (
-          <div className="mb-6 bg-emerald-950/60 border border-emerald-800/50 text-emerald-300 rounded-xl px-4 py-3 text-sm flex items-center gap-2.5">
-            <svg width="16" height="16" fill="currentColor" viewBox="0 0 20 20" className="shrink-0">
-              <path fillRule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z" clipRule="evenodd" />
-            </svg>
-            <span>Audit complete — {auditResults.checked} members · <strong>{auditResults.active} active</strong> · {auditResults.checked - auditResults.active} inactive/lapsed</span>
+          <div className="mb-6 bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden">
+            <div className="flex items-center gap-3 px-5 py-3.5 border-b border-zinc-800">
+              <svg width="15" height="15" fill="currentColor" viewBox="0 0 20 20" className="text-emerald-400 shrink-0">
+                <path fillRule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z" clipRule="evenodd" />
+              </svg>
+              <span className="text-sm text-emerald-300 font-medium">Audit complete</span>
+              <div className="flex gap-3 ml-2 text-xs">
+                <span className="text-zinc-400">{auditResults.checked} checked</span>
+                <span className="text-emerald-400 font-semibold">{auditResults.active} active</span>
+                {auditResults.checked - auditResults.active > 0 && (
+                  <span className="text-rose-400 font-semibold">{auditResults.checked - auditResults.active} lapsed/inactive</span>
+                )}
+              </div>
+              <button onClick={() => setAuditResults(null)} className="ml-auto text-zinc-600 hover:text-zinc-400 transition-colors text-xs">Dismiss</button>
+            </div>
+            <div className="overflow-x-auto max-h-64 overflow-y-auto">
+              <table className="w-full text-xs">
+                <thead className="sticky top-0 bg-zinc-900/95">
+                  <tr className="text-zinc-500 border-b border-zinc-800">
+                    <th className="text-left px-5 py-2 font-semibold">Member</th>
+                    <th className="text-left px-5 py-2 font-semibold">Email</th>
+                    <th className="text-left px-5 py-2 font-semibold">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {auditResults.results.map(r => (
+                    <tr key={r.email} className="border-b border-zinc-800/50 hover:bg-zinc-800/30 transition-colors">
+                      <td className="px-5 py-2.5 text-zinc-200">{r.name}</td>
+                      <td className="px-5 py-2.5 text-zinc-400 font-mono">{r.email}</td>
+                      <td className="px-5 py-2.5">
+                        <span className={`font-semibold px-2 py-0.5 rounded-full text-[10px] ${
+                          r.status === 'Active' ? 'bg-emerald-500/10 text-emerald-400' :
+                          r.status === 'Lapsed' ? 'bg-rose-500/10 text-rose-400' :
+                          'bg-zinc-700/60 text-zinc-400'
+                        }`}>{r.status}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
         {auditError && (
