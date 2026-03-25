@@ -537,8 +537,8 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
             })()}
 
             {/* Search + Filter */}
-            <div className="flex flex-col sm:flex-row gap-3 mb-4">
-              <div className="relative flex-1">
+            <div className="flex flex-col gap-2 mb-4">
+              <div className="relative w-full">
                 <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none">
                   <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
                 </svg>
@@ -557,7 +557,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
                   </button>
                 )}
               </div>
-              <div className="flex gap-1 flex-wrap">
+              <div className="flex gap-1 flex-wrap items-center">
                 <button
                   onClick={() => setActiveFilters(new Set())}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
