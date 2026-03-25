@@ -401,10 +401,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
         {/* Header */}
         <div className="flex items-center justify-between mb-8 gap-4 flex-wrap">
           <div>
-            <img src="/ceramics_wordmark.svg" alt="Asmbly Ceramics" className="h-8 w-auto mb-1" />
-            <p className="text-zinc-500 text-xs mt-1 font-mono">
-              ↕ {sort.key.replace(/_/g, ' ')} · {sort.dir}
-            </p>
+            <img src="/ceramics_wordmark.svg" alt="Asmbly Ceramics" className="h-10 w-auto" />
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <button
@@ -437,12 +434,12 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
             </button>
             <button
               onClick={handleExport}
-              className="flex items-center gap-2 px-4 py-2 bg-zinc-700 hover:bg-zinc-600 active:bg-zinc-800 text-white rounded-lg font-medium text-sm transition-colors"
+              className="flex items-center gap-2 px-4 py-2 bg-yellow-500 hover:bg-yellow-400 active:bg-yellow-600 text-zinc-900 rounded-lg font-medium text-sm transition-colors"
             >
               <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
               </svg>
-              Export
+              Export Roster
             </button>
           </div>
         </div>
