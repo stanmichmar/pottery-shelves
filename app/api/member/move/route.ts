@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin, getCurrentAssignment, getShelf, mateOf } from '@/lib/supabase'
 import { sendClaimConfirmation } from '@/lib/email'
+import { logChange } from '@/lib/changelog'
 
 export async function POST(req: NextRequest) {
   const { fromSlotId, toSlotId, claimFull, pin } = await req.json()
@@ -101,6 +102,15 @@ export async function POST(req: NextRequest) {
     slotId: toSlotId,
     mate: mate ?? undefined,
   }).catch(console.error)
+
+  logChange({
+    action: 'move',
+    actor: 'member',
+    slotId: slotsToAssign.join(', '),
+    memberName: fromAssignment.member_name,
+    memberEmail: fromAssignment.member_email,
+    details: { from: fromSlotId, to: slotsToAssign, source: 'member' },
+  }).catch(() => {})
 
   return NextResponse.json({ success: true, fromSlotId, toSlotId, mate })
 }

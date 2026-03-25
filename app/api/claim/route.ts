@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin, getShelf, getCurrentAssignment, mateOf } from '@/lib/supabase'
 import { getMemberByEmail, isActiveMember } from '@/lib/neon'
 import { sendClaimConfirmation } from '@/lib/email'
+import { logChange } from '@/lib/changelog'
 
 export async function POST(req: NextRequest) {
   const { slotId, name, email, phone_last4, claimFull, neonAccountId } = await req.json()
@@ -55,6 +56,15 @@ export async function POST(req: NextRequest) {
 
   // Send confirmation email (non-blocking)
   sendClaimConfirmation({ to: email, name, slotId, mate: mate ?? undefined }).catch(console.error)
+
+  logChange({
+    action: 'assign',
+    actor: 'member',
+    slotId: rows.map(r => r.slot_id).join(', '),
+    memberName: name,
+    memberEmail: email,
+    details: { slots: rows.map(r => r.slot_id), source: 'member' },
+  }).catch(() => {})
 
   return NextResponse.json({ success: true, slotId, mate })
 }

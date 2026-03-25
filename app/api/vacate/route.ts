@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin, getCurrentAssignment, mateOf } from '@/lib/supabase'
 import { sendVacateConfirmation } from '@/lib/email'
+import { logChange } from '@/lib/changelog'
 
 export async function POST(req: NextRequest) {
   const { slotId, pin } = await req.json()
@@ -50,6 +51,15 @@ export async function POST(req: NextRequest) {
     name: assignment.member_name,
     slotId,
   }).catch(console.error)
+
+  logChange({
+    action: 'remove',
+    actor: vacatedBy,
+    slotId: idsToVacate.length > 1 ? `${slotId} + ${mate}` : slotId,
+    memberName: assignment.member_name,
+    memberEmail: assignment.member_email,
+    details: { source: vacatedBy, slots: idsToVacate },
+  }).catch(() => {})
 
   return NextResponse.json({
     success: true,
