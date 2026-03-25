@@ -400,8 +400,10 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
 
         {/* Header */}
         <div className="flex items-center justify-between mb-8 gap-4 flex-wrap">
-          <div>
+          <div className="flex items-center gap-4">
             <img src="/ceramics_wordmark.svg" alt="Asmbly Ceramics" className="h-10 w-auto" />
+            <div className="h-6 w-px bg-zinc-700" />
+            <span className="text-xs font-semibold tracking-[0.2em] uppercase text-zinc-500">POTS Dashboard</span>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <button
