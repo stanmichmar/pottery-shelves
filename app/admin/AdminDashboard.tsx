@@ -1035,15 +1035,17 @@ function MoveMemberSection({ freeShelves, takenRows, onClose, onSuccess }: {
   const [moveAction, setMoveAction] = useState<'full-pair' | 'half-L' | 'half-R' | 'single'>(() =>
     memberEntries[0]?.pair ? 'full-pair' : 'single'
   )
+  const [destType, setDestType] = useState<'half' | 'full'>('half')
   const [toSlotId, setToSlotId] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
   const selectedMember = useMemo(() => memberEntries.find(e => e.key === memberKey), [memberEntries, memberKey])
 
-  // Reset move action when member selection changes
+  // Reset move action and destType when member selection changes
   useEffect(() => {
     setMoveAction(selectedMember?.pair ? 'full-pair' : 'single')
+    setDestType('half')
     setError('')
   }, [memberKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1053,20 +1055,25 @@ function MoveMemberSection({ freeShelves, takenRows, onClose, onSuccess }: {
     if (!selectedMember) return freeShelves
     if (moveAction === 'full-pair') {
       // Only show L slots where both halves are free
-      const seen = new Set<string>()
       return freeShelves.filter(s => {
         if (!/\.L$/i.test(s.slot_id)) return false
         const parts = s.slot_id.split('.')
-        const mate = `${parts[0]}.${parts[1]}.R`
-        if (freeSlotIds.has(mate) && !seen.has(s.slot_id)) { seen.add(s.slot_id); seen.add(mate); return true }
-        return false
+        return freeSlotIds.has(`${parts[0]}.${parts[1]}.R`)
       })
     }
-    if (moveAction === 'half-L' || moveAction === 'half-R' || selectedMember.slots.some(s => /\.(L|R)$/i.test(s))) {
+    if (moveAction === 'half-L' || moveAction === 'half-R') {
       return freeShelves.filter(s => /\.(L|R)$/i.test(s.slot_id))
     }
-    return freeShelves.filter(s => /\.F$/i.test(s.slot_id))
-  }, [freeShelves, freeSlotIds, selectedMember, moveAction])
+    // single shelf member — filter by destType toggle
+    if (destType === 'full') {
+      return freeShelves.filter(s => {
+        if (!/\.L$/i.test(s.slot_id)) return false
+        const parts = s.slot_id.split('.')
+        return freeSlotIds.has(`${parts[0]}.${parts[1]}.R`)
+      })
+    }
+    return freeShelves.filter(s => /\.(L|R)$/i.test(s.slot_id))
+  }, [freeShelves, freeSlotIds, selectedMember, moveAction, destType])
 
   // Keep toSlotId valid when destShelves changes
   useEffect(() => {
@@ -1077,8 +1084,9 @@ function MoveMemberSection({ freeShelves, takenRows, onClose, onSuccess }: {
     if (!selectedMember) return { fromSlotId: '', claimFull: false }
     if (moveAction === 'full-pair') return { fromSlotId: selectedMember.pair?.[0] ?? selectedMember.slots[0], claimFull: true }
     if (moveAction === 'half-R') return { fromSlotId: selectedMember.pair?.[1] ?? selectedMember.slots[0], claimFull: false }
+    if (moveAction === 'single') return { fromSlotId: selectedMember.slots[0], claimFull: destType === 'full' }
     return { fromSlotId: selectedMember.slots[0], claimFull: false }
-  }, [selectedMember, moveAction])
+  }, [selectedMember, moveAction, destType])
 
   async function handleMove() {
     if (!fromSlotId || !toSlotId) return
@@ -1132,13 +1140,25 @@ function MoveMemberSection({ freeShelves, takenRows, onClose, onSuccess }: {
           </div>
         </ModalField>
       )}
+      {moveAction === 'single' && (
+        <ModalField label="Shelf Type">
+          <div className="flex rounded-xl overflow-hidden border border-zinc-700">
+            {(['half', 'full'] as const).map(t => (
+              <button key={t} onClick={() => setDestType(t)}
+                className={`flex-1 py-2 text-sm font-medium transition-colors ${destType === t ? 'bg-violet-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'}`}>
+                {t === 'half' ? 'Half Shelf' : 'Full Shelf'}
+              </button>
+            ))}
+          </div>
+        </ModalField>
+      )}
       <ModalField label="Move To">
         {destShelves.length === 0 ? (
           <p className="text-zinc-500 text-xs py-1">No compatible free shelves available.</p>
         ) : (
           <select value={toSlotId} onChange={e => setToSlotId(e.target.value)} className={modalSelectCls}>
             {destShelves.map(s => {
-              const display = moveAction === 'full-pair'
+              const display = (moveAction === 'full-pair' || (moveAction === 'single' && destType === 'full'))
                 ? (() => { const p = s.slot_id.split('.'); return `${p[0]}.${p[1]} — Full Pair` })()
                 : s.slot_id
               return <option key={s.slot_id} value={s.slot_id}>{display}</option>
