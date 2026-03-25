@@ -454,8 +454,13 @@ export default function MemberFlow({ email, name, accountId }: Props) {
         <div className="w-full max-w-sm">
           <div className="text-center mb-8">
             <img src="/ceramics_wordmark.svg" alt="Asmbly Ceramics" className="h-12 w-auto mx-auto mb-5" />
-            <p className="text-zinc-500 text-xs uppercase tracking-wider font-semibold mb-1">{hasShelf ? 'Welcome back' : 'Welcome'}</p>
-            <h1 className="text-xl font-bold text-zinc-100">{hasShelf ? (name || email) : email}</h1>
+            <p className="text-lg font-semibold tracking-tight text-zinc-100 mt-4">
+              {hasShelf ? (
+                <><span className="text-zinc-500 font-light">Welcome back, </span><span style={{ color: '#b24a9a' }}>{name || email}</span></>
+              ) : (
+                <><span className="text-zinc-500 font-light">Welcome, </span><span className="text-zinc-100">{email}</span></>
+              )}
+            </p>
           </div>
           <div className="space-y-3">
             {!hasShelf && (
