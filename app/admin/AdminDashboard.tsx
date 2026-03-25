@@ -753,8 +753,14 @@ function MemberTypeSelect({ assignmentId, memberType, onChange }: {
 
 // ── Add / Remove Member Modals ────────────────────────────────────────────────
 
-const modalInputCls = 'w-full px-3 py-2.5 bg-zinc-800 border border-zinc-700 focus:border-violet-500 focus:ring-1 focus:ring-violet-500/20 rounded-xl text-zinc-100 placeholder-zinc-600 outline-none text-sm transition'
-const modalSelectCls = 'w-full px-3 py-2.5 bg-zinc-800 border border-zinc-700 focus:border-violet-500 rounded-xl text-zinc-100 outline-none text-sm transition'
+type ModalColor = 'emerald' | 'blue' | 'rose'
+const modalFocus: Record<ModalColor, string> = {
+  emerald: 'focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/20',
+  blue:    'focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20',
+  rose:    'focus:border-rose-500 focus:ring-1 focus:ring-rose-500/20',
+}
+function modalInputCls(c: ModalColor)  { return `w-full px-3 py-2.5 bg-zinc-800 border border-zinc-700 ${modalFocus[c]} rounded-xl text-zinc-100 placeholder-zinc-600 outline-none text-sm transition` }
+function modalSelectCls(c: ModalColor) { return `w-full px-3 py-2.5 bg-zinc-800 border border-zinc-700 ${modalFocus[c]} rounded-xl text-zinc-100 outline-none text-sm transition` }
 
 function ModalField({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -773,10 +779,11 @@ function ModalOverlay({ children }: { children: React.ReactNode }) {
   )
 }
 
-function MemberCombobox({ entries, value, onChange }: {
+function MemberCombobox({ entries, value, onChange, color = 'blue' }: {
   entries: { key: string; label: string }[]
   value: string
   onChange: (key: string) => void
+  color?: ModalColor
 }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -805,7 +812,7 @@ function MemberCombobox({ entries, value, onChange }: {
         placeholder="Search members…"
         onFocus={() => { setOpen(true); setQuery('') }}
         onChange={e => setQuery(e.target.value)}
-        className={modalSelectCls + ' cursor-text'}
+        className={modalSelectCls(color) + ' cursor-text'}
       />
       {open && (
         <div className="absolute z-50 w-full mt-1 bg-zinc-800 border border-zinc-700 rounded-xl shadow-xl max-h-48 overflow-y-auto">
@@ -958,25 +965,25 @@ function AddMemberSection({ freeShelves, onClose, onSuccess }: {
         {currentOptions.length === 0 ? (
           <p className="text-zinc-500 text-xs py-1">No free {shelfType} shelves available.</p>
         ) : (
-          <select value={selectedSlotId} onChange={e => setSelectedSlotId(e.target.value)} className={modalSelectCls}>
+          <select value={selectedSlotId} onChange={e => setSelectedSlotId(e.target.value)} className={modalSelectCls('emerald')}>
             {currentOptions.map(o => <option key={o.slotId} value={o.slotId}>{o.display}</option>)}
           </select>
         )}
       </ModalField>
       <ModalField label="Member Name">
-        <input type="text" required autoFocus value={name} onChange={e => setName(e.target.value)} className={modalInputCls} placeholder="Full name" />
+        <input type="text" required autoFocus value={name} onChange={e => setName(e.target.value)} className={modalInputCls('emerald')} placeholder="Full name" />
       </ModalField>
       <ModalField label="Email">
-        <input type="email" required value={email} onChange={e => setEmail(e.target.value)} className={modalInputCls} placeholder="member@example.com" />
+        <input type="email" required value={email} onChange={e => setEmail(e.target.value)} className={modalInputCls('emerald')} placeholder="member@example.com" />
       </ModalField>
       <ModalField label="4-Digit PIN">
         <input type="text" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required
           value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 4))}
-          className={modalInputCls} placeholder="1234" />
+          className={modalInputCls('emerald')} placeholder="1234" />
         <p className="text-xs text-zinc-600">Used to verify identity when vacating.</p>
       </ModalField>
       <ModalField label="Member Type">
-        <select value={memberType} onChange={e => setMemberType(e.target.value as 'standard' | 'volunteer' | 'comped')} className={modalSelectCls}>
+        <select value={memberType} onChange={e => setMemberType(e.target.value as 'standard' | 'volunteer' | 'comped')} className={modalSelectCls('emerald')}>
           <option value="standard">Standard</option>
           <option value="volunteer">Volunteer</option>
           <option value="comped">Comped</option>
@@ -1069,7 +1076,7 @@ function RemoveMemberSection({ takenRows, onClose, onSuccess }: {
     <div className="flex flex-col gap-4">
       <p className="text-zinc-500 text-sm">Vacate a member&apos;s shelf and remove their assignment.</p>
       <ModalField label="Member">
-        <MemberCombobox entries={comboEntries} value={memberKey} onChange={setMemberKey} />
+        <MemberCombobox entries={comboEntries} value={memberKey} onChange={setMemberKey} color="rose" />
       </ModalField>
       {selected && (
         <div className="bg-zinc-800/60 border border-zinc-700/50 rounded-xl p-3 space-y-1.5">
@@ -1217,7 +1224,7 @@ function MoveMemberSection({ freeShelves, takenRows, onClose, onSuccess }: {
     <div className="flex flex-col gap-4">
       <p className="text-zinc-500 text-sm">Move a member&apos;s shelf to a different available shelf.</p>
       <ModalField label="Member">
-        <MemberCombobox entries={memberEntries.map(e => ({ key: e.key, label: e.name }))} value={memberKey} onChange={setMemberKey} />
+        <MemberCombobox entries={memberEntries.map(e => ({ key: e.key, label: e.name }))} value={memberKey} onChange={setMemberKey} color="blue" />
       </ModalField>
       {selectedMember && (
         <div className="bg-zinc-800/60 border border-zinc-700/50 rounded-xl p-3">
@@ -1257,7 +1264,7 @@ function MoveMemberSection({ freeShelves, takenRows, onClose, onSuccess }: {
         {destShelves.length === 0 ? (
           <p className="text-zinc-500 text-xs py-1">No compatible free shelves available.</p>
         ) : (
-          <select value={toSlotId} onChange={e => setToSlotId(e.target.value)} className={modalSelectCls}>
+          <select value={toSlotId} onChange={e => setToSlotId(e.target.value)} className={modalSelectCls('blue')}>
             {destShelves.map(s => {
               const display = (moveAction === 'full-pair' || (moveAction === 'single' && destType === 'full'))
                 ? (() => { const p = s.slot_id.split('.'); return `${p[0]}.${p[1]} — Full Pair` })()
