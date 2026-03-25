@@ -1013,7 +1013,7 @@ function MoveMemberSection({ freeShelves, takenRows, onClose, onSuccess }: {
   const memberEntries = useMemo(() => {
     const byKey = new Map<string, { key: string; name: string; slots: string[] }>()
     for (const { shelf, assignment } of takenRows) {
-      const key = assignment.member_email || assignment.member_name.toLowerCase()
+      const key = (assignment.member_email || assignment.member_name).toLowerCase()
       if (!byKey.has(key)) byKey.set(key, { key, name: assignment.member_name, slots: [] })
       byKey.get(key)!.slots.push(shelf.slot_id)
     }
