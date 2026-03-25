@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
+import { logChange } from '@/lib/changelog'
 
 export async function POST(request: Request) {
   const { email, pin, newEmail, newPin } = await request.json() as {
@@ -43,6 +44,13 @@ export async function POST(request: Request) {
     .in('id', ids)
 
   if (updateError) return NextResponse.json({ error: updateError.message }, { status: 500 })
+
+  logChange({
+    action: 'member_update',
+    actor: email.toLowerCase(),
+    memberEmail: newEmail ? newEmail.toLowerCase().trim() : email.toLowerCase(),
+    details: { ...(newEmail ? { newEmail: newEmail.toLowerCase().trim() } : {}), ...(newPin ? { pinChanged: true } : {}) },
+  }).catch(() => {})
 
   return NextResponse.json({ ok: true })
 }

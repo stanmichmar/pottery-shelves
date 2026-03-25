@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
 import { mateOf } from '@/lib/utils'
+import { getActorEmail, logChange } from '@/lib/changelog'
 
 export async function POST(request: Request) {
   const { slotId, memberName, memberEmail, phoneLast4, memberType, claimFull } = await request.json() as {
@@ -13,7 +14,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'All fields are required.' }, { status: 400 })
   }
 
-  const db = supabaseAdmin()
+  const [db, actor] = [supabaseAdmin(), await getActorEmail()]
   const now = new Date().toISOString()
 
   // Ensure primary shelf is free and not on hold
@@ -48,5 +49,15 @@ export async function POST(request: Request) {
   const { error } = await db.from('assignments').insert(slotsToAssign.map(s => ({ ...record, slot_id: s })))
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  logChange({
+    action: 'assign',
+    actor,
+    slotId: slotsToAssign.join(', '),
+    memberName,
+    memberEmail,
+    details: { slots: slotsToAssign, memberType: memberType ?? 'standard' },
+  }).catch(() => {})
+
   return NextResponse.json({ ok: true })
 }

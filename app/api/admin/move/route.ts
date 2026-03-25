@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin, getCurrentAssignment, getShelf, mateOf } from '@/lib/supabase'
 import { sendClaimConfirmation } from '@/lib/email'
+import { getActorEmail, logChange } from '@/lib/changelog'
 
 export async function POST(req: NextRequest) {
   const { fromSlotId, toSlotId, claimFull } = await req.json()
@@ -9,7 +10,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Missing required fields.' }, { status: 400 })
   }
 
-  const db = supabaseAdmin()
+  const [db, actor] = [supabaseAdmin(), await getActorEmail()]
 
   const fromAssignment = await getCurrentAssignment(fromSlotId)
   if (!fromAssignment) {
@@ -78,6 +79,15 @@ export async function POST(req: NextRequest) {
   if (claimError) {
     return NextResponse.json({ error: 'Database error during claim.' }, { status: 500 })
   }
+
+  logChange({
+    action: 'move',
+    actor,
+    slotId: slotsToAssign.join(', '),
+    memberName: fromAssignment.member_name,
+    memberEmail: fromAssignment.member_email,
+    details: { from: fromSlotId, to: slotsToAssign },
+  }).catch(() => {})
 
   sendClaimConfirmation({
     to: fromAssignment.member_email,

@@ -6,10 +6,11 @@ import { mateOf } from '@/lib/utils'
 import type { Shelf, Assignment } from '@/lib/supabase'
 import UnitsView from './UnitsView'
 import SettingsView from './SettingsView'
+import HistoryView from './HistoryView'
 
 type SortKey = 'unit' | 'slot_id' | 'shelf_status' | 'size' | 'member_name' | 'member_status' | 'member_type' | 'email' | 'since'
 type SortDir = 'asc' | 'desc'
-type Tab = 'table' | 'units' | 'settings'
+type Tab = 'table' | 'units' | 'history' | 'settings'
 type FilterKey = 'all' | 'free' | 'on-hold' | 'taken' | 'half' | 'full' | 'active' | 'lapsed' | 'inactive' | 'volunteer' | 'comped'
 
 interface Row { shelf: Shelf; assignment: Assignment | null }
@@ -499,7 +500,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
 
         {/* Tab switcher */}
         <div className="flex gap-1 bg-zinc-900 border border-zinc-800 rounded-xl p-1 mb-6 w-fit">
-          {(['table', 'units', 'settings'] as Tab[]).map(t => (
+          {(['table', 'units', 'history', 'settings'] as Tab[]).map(t => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -507,7 +508,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
                 tab === t ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'
               }`}
             >
-              {t === 'table' ? 'Member Shelf Management' : t === 'units' ? 'Shelving Unit Management' : 'Settings'}
+              {t === 'table' ? 'Member Shelf Management' : t === 'units' ? 'Shelving Unit Management' : t === 'history' ? 'History' : 'Settings'}
             </button>
           ))}
         </div>
@@ -710,6 +711,7 @@ export default function AdminDashboard({ shelves, assignments }: Props) {
           </>
         )}
         {tab === 'units' && <UnitsView shelves={shelves} assignments={assignments} typeOverrides={typeOverrides} holdOverrides={holdOverrides} onHoldToggle={handleHoldToggle} />}
+        {tab === 'history' && <HistoryView />}
         {tab === 'settings' && <SettingsView />}
 
       </div>
