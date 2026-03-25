@@ -999,29 +999,56 @@ function RemoveMemberSection({ takenRows, onClose, onSuccess }: {
   onSuccess: () => void
 }) {
   const memberEntries = useMemo(() => {
-    const byKey = new Map<string, { key: string; name: string; ids: string[]; slots: string[]; email: string; since: string }>()
+    const byKey = new Map<string, { key: string; name: string; ids: string[]; slots: string[]; email: string; since: string; pair: [string, string] | null }>()
     for (const { shelf, assignment } of takenRows) {
       const key = (assignment.member_email || assignment.member_name).toLowerCase()
-      if (!byKey.has(key)) byKey.set(key, { key, name: assignment.member_name, ids: [], slots: [], email: assignment.member_email, since: assignment.claimed_at })
+      if (!byKey.has(key)) byKey.set(key, { key, name: assignment.member_name, ids: [], slots: [], email: assignment.member_email, since: assignment.claimed_at, pair: null })
       const entry = byKey.get(key)!
       entry.ids.push(assignment.id)
       entry.slots.push(shelf.slot_id)
     }
-    return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name))
+    return [...byKey.values()]
+      .map(e => {
+        const slots = [...e.slots].sort()
+        let pair: [string, string] | null = null
+        for (const slot of slots) {
+          if (!/\.L$/i.test(slot)) continue
+          const mate = slot.replace(/\.L$/i, '.R')
+          if (slots.includes(mate)) { pair = [slot, mate]; break }
+        }
+        return { ...e, slots, pair }
+      })
+      .sort((a, b) => a.name.localeCompare(b.name))
   }, [takenRows])
 
   const [memberKey, setMemberKey] = useState(memberEntries[0]?.key ?? '')
+  const [removeAction, setRemoveAction] = useState<'full-pair' | 'half-L' | 'half-R' | 'single'>(() =>
+    memberEntries[0]?.pair ? 'full-pair' : 'single'
+  )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
   const selected = useMemo(() => memberEntries.find(e => e.key === memberKey), [memberEntries, memberKey])
   const comboEntries = useMemo(() => memberEntries.map(e => ({ key: e.key, label: e.name })), [memberEntries])
 
+  useEffect(() => {
+    setRemoveAction(selected?.pair ? 'full-pair' : 'single')
+    setError('')
+  }, [memberKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Determine which assignment IDs to vacate based on removeAction
+  const idsToRemove = useMemo(() => {
+    if (!selected) return []
+    if (removeAction === 'full-pair' || removeAction === 'single') return selected.ids
+    const targetSlot = removeAction === 'half-L' ? selected.pair?.[0] : selected.pair?.[1]
+    return selected.ids.filter((id, i) => selected.slots[i] === targetSlot)
+  }, [selected, removeAction])
+
   async function handleRemove() {
-    if (!selected) return
+    if (!idsToRemove.length) return
     setSaving(true); setError('')
     try {
-      for (const id of selected.ids) {
+      for (const id of idsToRemove) {
         const res = await fetch(`/api/admin/assignments/${id}/vacate`, { method: 'POST' })
         const data = await res.json()
         if (!res.ok) { setError(data.error); return }
@@ -1050,6 +1077,23 @@ function RemoveMemberSection({ takenRows, onClose, onSuccess }: {
           <div className="flex gap-3"><span className="text-zinc-600 w-12 shrink-0 text-xs">Email</span><span className="text-zinc-400 text-xs">{selected.email}</span></div>
           <div className="flex gap-3"><span className="text-zinc-600 w-12 shrink-0 text-xs">Since</span><span className="text-zinc-500 text-xs">{new Date(selected.since).toLocaleDateString('en-US')}</span></div>
         </div>
+      )}
+      {selected?.pair && (
+        <ModalField label="What to Remove">
+          <div className="flex flex-col gap-1">
+            {([
+              { value: 'full-pair' as const, label: `Full shelf — ${selected.pair[0]} + ${selected.pair[1]}` },
+              { value: 'half-L' as const,    label: `${selected.pair[0]} only` },
+              { value: 'half-R' as const,    label: `${selected.pair[1]} only` },
+            ]).map(opt => (
+              <label key={opt.value} className="flex items-start gap-2.5 cursor-pointer bg-zinc-800 rounded-xl px-3 py-2.5">
+                <input type="radio" name="removeAction" value={opt.value} checked={removeAction === opt.value}
+                  onChange={() => setRemoveAction(opt.value)} className="mt-0.5 accent-rose-500" />
+                <span className="text-sm text-zinc-300">{opt.label}</span>
+              </label>
+            ))}
+          </div>
+        </ModalField>
       )}
       {error && <div className="text-xs text-red-400 bg-red-950/40 border border-red-800/40 rounded-lg px-3 py-2">{error}</div>}
       <div className="flex gap-2 pt-1">
