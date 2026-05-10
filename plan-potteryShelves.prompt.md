@@ -57,14 +57,68 @@ No new npm dependencies are needed for email — `nodemailer`, `GMAIL_USER`, and
 
 Replace pottery's zinc-950 dark theme and `#b24a9a` accent with DaisyUI's `ceramics` color token (`#b34a9a`, already defined in `tailwind.config.js`) and `base-100`/`base-content` semantic classes. Use DaisyUI `btn`, `card`, `input`, `alert`, and `badge` components instead of raw Tailwind utility classes. Update `tailwind.config.js` content paths to include `src/routes/(pots-app)/**/*.{svelte,js,ts}`.
 
-#### Step 7: Database provisioning in Docker Compose
+#### Step 7: Database provisioning in Docker Compose (development)
 
-The existing `compose.yaml` Postgres container serves one database. Add:
+The existing `compose.yaml` Postgres container serves one database. For development (`compose.dev.yaml`):
 
-- An init script at `db/docker-entrypoint-initdb.d/create-pots-db.sql` that creates the `pots` database with a restricted user having `CONNECT` privilege only on `pots` and **no grants** on the classes database.
-- Mount the init script directory in the `db` service: `./db/docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d`.
-- Add `POTS_DATABASE_URL` as a separate env var in `app` and `cron` service environment blocks.
-- Add new Docker secrets for pots DB credentials if desired, or share the same Postgres superuser for simplicity during development.
+- Add an init script at `db/docker-entrypoint-initdb.d/create-pots-db.sql` that creates the `pots` database and a restricted `pots_user` with `CONNECT` privilege only on `pots` and **no grants** on the classes database. This script is automatically executed by Postgres on first cluster initialization, so it works cleanly for new dev environments.
+- Mount the init script directory in the `db` service in `compose.dev.yaml`: `./db/docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d`.
+- Add `pots-postgres-user` and `pots-postgres-password` Docker secrets (files at `./secrets/pots-postgres-user.txt` and `./secrets/pots-postgres-password.txt`).
+- Thread those secrets into the `app` service in `compose.dev.yaml` alongside the existing `postgres-user`/`postgres-password` secrets.
+- Extend `entrypoint.sh` to also read the pots secret files, construct `POTS_DATABASE_URL="postgresql://pots_user:...@db:${POSTGRES_PORT}/pots?schema=public"`, export it, and run `npx prisma migrate deploy --schema ../pots-prisma/schema.prisma` before starting the app.
+
+> **Note on `docker-entrypoint-initdb.d`:** Postgres only executes init scripts on first cluster initialization (i.e., when the data volume is empty). See Step 8 for how to provision the database on a production server with an already-running cluster.
+
+#### Step 8: Production database provisioning
+
+Production uses an already-running Postgres container with a persistent `postgres` volume — `docker-entrypoint-initdb.d` scripts are ignored on a live cluster. Production provisioning is therefore a one-time manual operation performed against the running `db` container, following the same pattern used when the classes database was first set up.
+
+**One-time provisioning (run once on the production host before first deploy):**
+
+```bash
+# Open a psql session inside the running db container as the superuser
+docker exec -it app-db-1 psql -U $(cat ./secrets/postgres-user.txt)
+
+-- Inside psql:
+CREATE DATABASE pots;
+CREATE USER pots_user WITH PASSWORD '<strong-password>';
+GRANT CONNECT ON DATABASE pots TO pots_user;
+\c pots
+GRANT USAGE ON SCHEMA public TO pots_user;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO pots_user;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO pots_user;
+```
+
+**Credential wiring for the production app:**
+
+- Write the pots credentials to new secret files: `./secrets/pots-postgres-user.txt` and `./secrets/pots-postgres-password.txt` on the production host.
+- Add `pots-postgres-user` and `pots-postgres-password` entries to the `secrets:` block in `compose.yaml`.
+- Mount both secrets into the `app` and `cron` services in `compose.yaml`.
+- Extend `entrypoint.sh` to read the pots secret files and export `POTS_DATABASE_URL`, mirroring the existing `DATABASE_URL` construction:
+
+```bash
+POTS_PG_USER=$(cat /run/secrets/pots-postgres-user) \
+&& export POTS_PG_USER \
+&& POTS_PG_PASSWORD=$(cat /run/secrets/pots-postgres-password) \
+&& export POTS_PG_PASSWORD \
+&& POTS_DATABASE_URL="postgresql://${POTS_PG_USER}:${POTS_PG_PASSWORD}@db:${POSTGRES_PORT}/pots?schema=public" \
+&& export POTS_DATABASE_URL \
+&& npx prisma generate --schema ../pots-prisma/schema.prisma \
+&& npx prisma migrate deploy --schema ../pots-prisma/schema.prisma
+```
+
+- Update `app/package.json` `deploy:prod` script to run `prisma migrate deploy` for both schemas in sequence.
+- Update the production `Dockerfile` to `COPY pots-prisma/ /usr/src/pots-prisma/` alongside the existing `classes-prisma/` copy, and add a second `RUN npx prisma generate --schema /usr/src/pots-prisma/schema.prisma` in the builder stage.
+- For the cron-service Lambda: add `/pots-db/dsn` to SSM Parameter Store and extend `getSSMParams()` in `handler.js` to fetch it — this is the same DSN constructed above, stored as an encrypted SSM SecureString rather than a Docker secret.
+
+**Summary of production differences vs. development:**
+
+| Concern | Dev (`compose.dev.yaml`) | Prod (`compose.yaml`) |
+|---|---|---|
+| Database creation | Auto-run via `docker-entrypoint-initdb.d` on first volume init | One-time manual `psql` on live container |
+| Credentials | Docker secret files in `./secrets/` | Docker secret files on production host + SSM SecureString for cron Lambda |
+| `POTS_DATABASE_URL` | Built in `entrypoint.sh` from secret files | Built in `entrypoint.sh` from secret files (same mechanism) |
+| Migrations | `prisma migrate deploy` in `entrypoint.sh` | `prisma migrate deploy` in `entrypoint.sh` (same) — migrations after first deploy are automatic |
 
 ---
 
@@ -118,17 +172,17 @@ export const potsPrisma = new PrismaClient()
 
 **`cron-service/Dockerfile`** — add `COPY pots-prisma/ /pots-prisma/` and a second `RUN npx prisma generate --schema /pots-prisma/schema.prisma` step.
 
-**`cron-service/handler.js`** — add three new `cronType` branches (`potsMembershipAudit`, `potsRosterExport`, `potsAutoVacateLapsed`). Extend `getSSMParams` to also fetch `/pots-db/dsn` and `/resend/api_key`.
+**`cron-service/handler.js`** — add three new `cronType` branches (`potsMembershipAudit`, `potsRosterExport`, `potsAutoVacateLapsed`). Extend `getSSMParams` to also fetch `/pots-db/dsn`. `GMAIL_USER` and `GMAIL_PASS` are already fetched and passed via `config` to all existing cron jobs — the pots tasks reuse them identically.
 
 **`cron-service/crontab.txt`** (local dev only; production uses EventBridge):
 ```
 0 6 * * * node /usr/src/app/pots/membershipAudit.js > /proc/1/fd/1 2>&1
 0 6 * * * node /usr/src/app/pots/rosterExport.js > /proc/1/fd/1 2>&1
 0 8 * * SUN node /usr/src/app/pots/autoVacateLapsed.js > /proc/1/fd/1 2>&1
-**`cron-service/handler.js`** — add three new `cronType` branches (`potsMembershipAudit`, `potsRosterExport`, `potsAutoVacateLapsed`). Extend `getSSMParams` to also fetch `/pots-db/dsn`. `GMAIL_USER` and `GMAIL_PASS` are already fetched and passed via `config` to all existing cron jobs — the pots tasks reuse them identically.
+```
 
 **AWS SSM** — add one new Parameter Store path:
-- `/pots-db/dsn` — connection string for the `pots` database
+- `/pots-db/dsn` — connection string for the `pots` database (same value as `POTS_DATABASE_URL` constructed in `entrypoint.sh`; stored as a SecureString)
 
 No new email credentials are needed. `GMAIL_USER`, `GMAIL_PASS` are already in SSM at `/gmail/user` and `/gmail/password` respectively and are already fetched by `getSSMParams()`.
 
