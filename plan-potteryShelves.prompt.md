@@ -40,12 +40,12 @@ Each imports only from `$lib/pots/` helpers — never from `$lib/postgres.js`.
 | Source (pottery-shelves) | Target (`app/src/lib/pots/`) | Changes |
 |---|---|---|
 | `lib/supabase.ts` | `postgres.js` | Replace Supabase client with Prisma `@prisma/pots-client`; rewrite queries as Prisma calls |
-| `lib/neon.ts` | `neon.js` | Direct port (plain `fetch`); remove TypeScript types (or keep as JSDoc); reuse existing `NEON_ORG_ID` / `NEON_API_KEY` env vars |
-| `lib/email.ts` | `email.js` | Replace `Resend` import with one from the new `resend` dependency; remove Next.js env patterns |
+| `lib/neon.ts` | `neon.js` | Direct port (plain `fetch`); remove TypeScript types (or keep as JSDoc); reuse existing `NEON_ORG_ID` / `NEON_API_KEY` env vars already in `secrets.js` |
+| `lib/email.ts` | `email.js` | Replace Resend with calls to `sendMIMEmessage` imported from the existing `$lib/server/gmailEmailFactory.js`. No new dependency — `nodemailer` is already in `app/package.json` and `GMAIL_USER`/`GMAIL_PASS` are already exposed via `secrets.js`. Use `notification@asmbly.org` as the `from` address to match the established pattern. |
 | `lib/changelog.ts` | `changelog.js` | Replace Supabase insert with pots Prisma `change_log.create()`; remove `@supabase/ssr` and `next/headers` imports |
 | `lib/utils.ts` | `utils.js` | Direct port of `mateOf()` |
 
-Add `resend` to `app/package.json` dependencies.
+No new npm dependencies are needed for email — `nodemailer`, `GMAIL_USER`, and `GMAIL_PASS` are already wired up in the classes app.
 
 #### Step 5: Integrate auth with the existing Neon session system
 
@@ -88,7 +88,7 @@ The pottery-shelves app has three data-refresh jobs. All three are added **insid
 4. Call the Neon CRM API (`getMemberByEmail`) for each unique email.
 5. Write the resolved `neon_membership_status` back to `assignments` via the pots Prisma client.
 6. Update `app_settings.last_audit_at`.
-7. If `audit_auto_email` is `true` and `audit_recipients` is non-empty, build a CSV and send via Resend.
+7. If `audit_auto_email` is `true` and `audit_recipients` is non-empty, build a CSV and send via `sendMIMEmessage` (Gmail/Nodemailer), the same mechanism used by the classes cron-service.
 
 #### `potsRosterExport` (`cron-service/pots/rosterExport.js`)
 
@@ -96,14 +96,14 @@ The pottery-shelves app has three data-refresh jobs. All three are added **insid
 2. Check `export_frequency` + `export_day_of_week`/`export_day_of_month` against today.
 3. Query full `shelves` + `current_assignments`.
 4. Build CSV (unit, slot, type, status, member name, email, claimed date, membership status).
-5. Email CSV to `export_recipients` via Resend; update `app_settings.last_export_at`.
+5. Email CSV to `export_recipients` via `sendMIMEmessage`; update `app_settings.last_export_at`.
 
 #### `potsAutoVacateLapsed` (`cron-service/pots/autoVacateLapsed.js`)
 
 1. Query current assignments where `neon_membership_status IN ('Lapsed', 'Inactive')` and the status was set more than `lapsed_grace_days` (from `app_settings`, default 5) days ago.
 2. Mark each vacated (`vacated_at = NOW()`, `vacated_by = 'system'`).
 3. Insert `change_log` rows.
-4. Send `sendLapsedNotice` emails via Resend.
+4. Send `sendLapsedNotice` emails via `sendMIMEmessage` (the same Gmail transporter already used by the cron-service).
 5. Log summary to stdout (CloudWatch via existing log group).
 
 #### Cron infrastructure changes
@@ -114,7 +114,7 @@ import { PrismaClient } from '@prisma/pots-client'
 export const potsPrisma = new PrismaClient()
 ```
 
-**`cron-service/package.json`** — add `resend` dependency; add a second prisma config pointing at `../pots-prisma/schema.prisma` with output `../node_modules/@prisma/pots-client`.
+**`cron-service/package.json`** — no new dependencies needed for email. The pots task files import `sendMIMEmessage` from the existing `../prisma/gmailEmailFactory.js`, which is already present in the cron-service and already accepts `config.GMAIL_USER` / `config.GMAIL_PASS` as parameters. Add only the second prisma config pointing at `../pots-prisma/schema.prisma` with output `../node_modules/@prisma/pots-client`.
 
 **`cron-service/Dockerfile`** — add `COPY pots-prisma/ /pots-prisma/` and a second `RUN npx prisma generate --schema /pots-prisma/schema.prisma` step.
 
@@ -125,11 +125,12 @@ export const potsPrisma = new PrismaClient()
 0 6 * * * node /usr/src/app/pots/membershipAudit.js > /proc/1/fd/1 2>&1
 0 6 * * * node /usr/src/app/pots/rosterExport.js > /proc/1/fd/1 2>&1
 0 8 * * SUN node /usr/src/app/pots/autoVacateLapsed.js > /proc/1/fd/1 2>&1
-```
+**`cron-service/handler.js`** — add three new `cronType` branches (`potsMembershipAudit`, `potsRosterExport`, `potsAutoVacateLapsed`). Extend `getSSMParams` to also fetch `/pots-db/dsn`. `GMAIL_USER` and `GMAIL_PASS` are already fetched and passed via `config` to all existing cron jobs — the pots tasks reuse them identically.
 
-**AWS SSM** — add:
+**AWS SSM** — add one new Parameter Store path:
 - `/pots-db/dsn` — connection string for the `pots` database
-- `/resend/api_key` — Resend API key
+
+No new email credentials are needed. `GMAIL_USER`, `GMAIL_PASS` are already in SSM at `/gmail/user` and `/gmail/password` respectively and are already fetched by `getSSMParams()`.
 
 ---
 
@@ -188,7 +189,7 @@ If task execution times grow problematic (e.g. audits taking >30 seconds and blo
 
 #### Dependency version alignment
 
-The classes app uses Tailwind v3, ESLint v8, Svelte 4, and SvelteKit 2. The pottery-shelves app uses Tailwind v4, ESLint v9, Next.js 16, and React 19. Since everything is rewritten into the classes stack, **no new framework dependencies** are introduced. The only new runtime dependency is `resend` (for email). Prisma `@prisma/pots-client` is generated from the same Prisma version (`^5.6.0`) already in use.
+The classes app uses Tailwind v3, ESLint v8, Svelte 4, and SvelteKit 2. The pottery-shelves app uses Tailwind v4, ESLint v9, Next.js 16, and React 19. Since everything is rewritten into the classes stack, **no new framework or email dependencies are introduced**. `nodemailer` is already in `app/package.json` and the Gmail sender (`$lib/server/gmailEmailFactory.js`) is already implemented. Prisma `@prisma/pots-client` is generated from the same Prisma version (`^5.6.0`) already in use.
 
 #### Isolation guarantee
 
@@ -256,7 +257,7 @@ This can drive automated Tailwind content path generation, CSP connect-src allow
 | **Database** | A new Postgres database + restricted user within the existing Postgres container (dev) or managed instance (prod). New SSM param `/{app}-db/dsn`. |
 | **Prisma** | A new `{app}-prisma/` directory with schema, migrations, and generator output path. Both `app/` and `cron-service/` reference it. |
 | **Auth** | Decide per-app: reuse classes session auth (admin), Neon CRM email check (member), or no auth (public). No new auth infrastructure needed. |
-| **Email** | Shared Resend API key (already in SSM). Per-app `EMAIL_FROM` address config in the app's `app_settings` table. |
+| **Email** | Shared Gmail account (`notification@asmbly.org`) via `nodemailer` — already in `app/` and `cron-service/`. Per-app `from` display name configurable; `GMAIL_USER`/`GMAIL_PASS` are already in SSM and `secrets.js`. |
 | **Cron** | New `cronType` entries in `handler.js`. New EventBridge rules in production. New task files under `cron-service/{app}/`. |
 | **Deployment** | No new containers. The SvelteKit app and cron Lambda both grow to include the new code. Docker image size increases modestly per schema. |
 | **Routing / CDN** | Caddy reverse proxy needs no changes — all sub-apps are served by the same SvelteKit process on port 3000 under distinct URL prefixes. |
